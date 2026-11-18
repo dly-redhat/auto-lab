@@ -16,13 +16,15 @@ The September 16/17 inspection found no system or user-session libvirt guests,
 9.5 GiB available RAM, no swap-in/out during the sampled intervals, and 825 GiB
 free on `/home`. This is a snapshot, not reserved capacity.
 
-| Inventory name | Libvirt domain | OS | Verified DHCP address |
-| --- | --- | --- | --- |
-| `rhel_standard` | `aap-demo-rhel-standard` | RHEL 9.8 | `192.168.122.101` |
-| `rhel_exception` | `aap-demo-rhel-exception` | RHEL 9.8 | `192.168.122.102` |
+| Inventory name | Libvirt domain | OS | Verified DHCP address | MAC | RAM |
+| --- | --- | --- | --- | --- | --- |
+| `rhel_standard` | `aap-demo-rhel-standard` | RHEL 9.8 | `192.168.122.101` | `52:54:00:a5:09:01` | 4 GiB (since 2026-11-16) |
+| `rhel_exception` | `aap-demo-rhel-exception` | RHEL 9.8 | `192.168.122.102` | `52:54:00:a5:09:02` | 2 GiB |
 
-Each guest uses 2 vCPUs, 2 GiB RAM, and a 40 GiB sparse standalone disk. This gives
-4 GiB total configured guest RAM and up to 80 GiB of logical disk capacity.
+Each guest uses 2 vCPUs and a 40 GiB sparse standalone disk. Guests were provisioned
+with 2 GiB RAM each; `rhel_standard` was resized to 4 GiB for the CIS work (see
+below). This gives 6 GiB total configured guest RAM and up to 80 GiB of logical
+disk capacity.
 The bootstrap checks available memory before each new guest, retaining a proposed
 3 GiB minimum margin. That margin is a guard, not a guarantee against AAP workload
 spikes. Recheck memory under real Controller load before declaring demo capacity.
@@ -30,6 +32,47 @@ At the original three-guest provisioning, M5 reported 6.5 GiB available RAM and
 no swap-in/out in the sampled intervals. Disk image sizes were approximately 1.4 GiB per RHEL
 guest and 809 MiB for Oracle. Libvirt confirmed persistent guests with 2 GiB RAM,
 2 vCPUs, enforcing sVirt isolation, and autostart disabled for each.
+
+### `rhel_standard` resize and `cis-baseline` snapshot (2026-11-16)
+
+`rhel_standard` is the single target for the Bank of Hawaii OpenSCAP work, so
+it was resized from 2 GiB to 4 GiB and given a clean snapshot. The user ran
+the privileged commands in their own terminal; the full record, including outputs,
+is in the [work log](worklog.md).
+
+1. The 2 GiB definition was saved to
+   `~/aap-demo-bootstrap/xml-backups/aap-demo-rhel-standard-2g-20261116.xml` on M5.
+2. The guest was shut down cleanly with `virsh shutdown`, waiting at most 120 s
+   (never `virsh destroy`). With the guest off, 9 GiB was available (at least 7 GiB
+   required: 4 GiB guest plus the 3 GiB margin). Then
+   `virsh setmaxmem ... 4G --config`, `virsh setmem ... 4G --config`, and a start.
+   The guest reports `ansible_memtotal_mb` 3655; the pre-check passed with zero changes.
+3. Audit workflow 115 returned all six expected dispositions at 4 GiB.
+4. The guest was shut down again and an internal, disk-only snapshot taken; then
+   it was started:
+
+```bash
+sudo virsh snapshot-create-as aap-demo-rhel-standard cis-baseline \
+  --description "CIS starting point: 4 GiB, SNMP demo verified (workflow 115)" \
+  --diskspec vda,snapshot=internal --diskspec sda,snapshot=no --atomic
+```
+
+`cis-baseline` (2026-11-16 19:30:39 -0500) covers `vda` only. The seed ISO `sda` is
+excluded, no memory state is saved, and the stored definition is 4 GiB.
+Revert (guest shut off first) or delete:
+
+```bash
+sudo virsh snapshot-revert aap-demo-rhel-standard cis-baseline
+sudo virsh snapshot-delete aap-demo-rhel-standard cis-baseline
+```
+
+Reverting discards everything done on the guest after the snapshot, including
+later registrations or remediation. The bootstrap bundle on M5
+(`~/aap-demo-bootstrap/bundle/settings.env`) still sets `memory_mib=2048` for all
+guests. The bootstrap preserves existing domains, so this does not shrink
+`rhel_standard`, but a re-provisioned guest would return at 2 GiB.
+
+### Network and storage
 
 Guests have autostart disabled. They use the existing `default` NAT network and
 DHCP reservations; M5's physical network and AAP services are not reconfigured.
