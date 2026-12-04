@@ -1,0 +1,35 @@
+---
+# Standalone utility: normalize an existing XCCDF results file without scanning.
+# Example (inside the compliance EE):
+#   ansible-playbook autolab.compliance_rhel9_cis_l1.normalize \
+#     -e normalize_src=/path/host-xccdf-results.xml -e normalize_host=host1 \
+#     -e normalize_dest=/path/host1-findings.ndjson
+- name: Normalize an XCCDF results file to CIS Level 1 Server NDJSON findings
+  hosts: localhost
+  gather_facts: false
+  vars:
+    normalize_profile_id: xccdf_org.ssgproject.content_profile_cis_server_l1
+    normalize_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+    normalize_playbook: /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml
+  tasks:
+    - name: Require the input file, host name and destination
+      ansible.builtin.assert:
+        that:
+          - normalize_src is defined and normalize_src.startswith('/')
+          - normalize_dest is defined and normalize_dest.startswith('/')
+          - normalize_host is defined and normalize_host | length > 0
+        fail_msg: Supply normalize_src, normalize_dest and normalize_host.
+
+    - name: Write the NDJSON findings
+      autolab.compliance_rhel9_cis_l1.normalize_xccdf:
+        src: '{{ normalize_src }}'
+        dest: '{{ normalize_dest }}'
+        host: '{{ normalize_host }}'
+        datastream: '{{ normalize_datastream }}'
+        profile_id: '{{ normalize_profile_id }}'
+        remediation_playbook: '{{ normalize_playbook }}'
+      register: normalize_result
+
+    - name: Show the result counts
+      ansible.builtin.debug:
+        var: normalize_result.counts

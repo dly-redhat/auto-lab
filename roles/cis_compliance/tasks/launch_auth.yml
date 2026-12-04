@@ -1,0 +1,10 @@
+---
+- name: Require API access from the attached launcher credential
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', 'CONTROLLER_HOST') is match('^https://')
+      - lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | length > 0
+    fail_msg: >-
+      Attach the CIS launcher credential (Red Hat Ansible Automation Platform type)
+      and paste its token in the Controller UI.
+  no_log: true

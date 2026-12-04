@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Auto Lab
+  description: Controller objects for the CIS demo (Layer 1 bootstrap, Layer 2 workflow)
+  license: GPL-3.0-or-later
+  min_ansible_version: '2.16'
+  platforms:
+    - name: EL
+      versions: ['9']
+dependencies: []

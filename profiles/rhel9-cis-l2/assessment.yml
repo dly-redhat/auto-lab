@@ -1,0 +1,5 @@
+---
+# Assessment job template entry point. The collection is loaded from the
+# playbook-adjacent collections/ directory synchronized from Git.
+- name: Run the packaged CIS Level 2 Server assessment
+  ansible.builtin.import_playbook: autolab.compliance_rhel9_cis_l2.assessment

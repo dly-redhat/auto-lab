@@ -9,6 +9,11 @@ integrations are not implemented. Use the linked runbook for the Controller demo
 The [ServiceNow CMDB demo](docs/servicenow-cmdb.md) uses a free ServiceNow developer
 instance as the inventory source, scans facts, and reports where the CMDB is out of date.
 
+The [CIS compliance use case](docs/use-cases/cis-openscap-l2.md) adds a real
+OpenSCAP assessment of the CIS RHEL 9 Level 1/Level 2 Server profiles: a
+guide-compatible Layer 1 in [`profiles/`](profiles/README.md) and a Layer 2 workflow
+with exceptions in Git, approval, tag-scoped remediation and before/after reports.
+
 The original banner-only exercise below demonstrates the hand-off after a
 representative finding: check the current setting, resolve an approved host exception,
 remediate through AAP, verify the result, and retain evidence.
@@ -50,6 +55,10 @@ verification enabled and establish trust before the first run.
 | `roles/cmdb_report/` | Compare gathered facts with CMDB records in an HTML report |
 | `roles/demo_drift/` | Explicitly authorized demonstration drift |
 | `roles/aap_demo/` | External bootstrap of isolated Controller objects and permissions |
+| `profiles/` | Layer 1 CIS L1/L2 collections, `install.yml`, and the compliance EE definition |
+| `roles/cis_compliance/`, `roles/cis_report/` | Layer 2 CIS workflow steps and HTML/JSON report |
+| `roles/aap_cis/` | Controller objects for the CIS workflow (separate from `aap_demo`) |
+| `exceptions/cis/` | One reviewed CIS exception record per file |
 | `controller/` | Reviewed Controller configuration and certified bootstrap dependencies |
 | `inventories/lab/` | Two managed RHEL guests, baseline, scoped exception records, and the ServiceNow CMDB source (`now.yml`) |
 | `tests/` | Disposable EE-local behavior tests; not a managed-host certification |

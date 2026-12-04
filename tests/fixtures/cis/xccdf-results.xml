@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal oscap results output; sshd_set_keepalive is deliberately missing. -->
+<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_org.ssgproject.content_benchmark_RHEL-9">
+  <TestResult id="xccdf_org.open-scap_testresult_fixture" start-time="2026-12-04T15:00:00+00:00" end-time="2026-12-04T15:03:00+00:00">
+    <profile idref="xccdf_org.ssgproject.content_profile_cis_autolab_rhel_standard"/>
+    <rule-result idref="xccdf_org.ssgproject.content_rule_partition_for_var"><result>notselected</result></rule-result>
+    <rule-result idref="xccdf_org.ssgproject.content_rule_banner_etc_issue_cis"><result>fail</result></rule-result>
+    <rule-result idref="xccdf_org.ssgproject.content_rule_grub2_audit_argument"><result>pass</result></rule-result>
+    <rule-result idref="xccdf_org.ssgproject.content_rule_package_telnet_removed"><result>notselected</result></rule-result>
+  </TestResult>
+</Benchmark>

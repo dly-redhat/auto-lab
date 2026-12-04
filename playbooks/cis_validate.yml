@@ -1,0 +1,10 @@
+---
+# Workflow node 1 (CIS EE): validate Git exception records and build tailoring.
+- name: Validate CIS exception records and build per-host tailoring
+  hosts: cis_targets
+  gather_facts: false
+  tasks:
+    - name: Validate and resolve exceptions
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: validate

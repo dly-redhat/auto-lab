@@ -1,0 +1,28 @@
+---
+- name: Classify the latest findings for this host
+  ansible.builtin.include_tasks: evidence.yml
+
+- name: Plan remediation scope from the operator's selection
+  ansible.builtin.set_fact:
+    cis_compliance_plan: >-
+      {{ cis_compliance_evidence[-1].rows | cis_compliance_remediation_plan(
+           cis_compliance_remediation_rules, cis_compliance_lockout_guard) }}
+
+- name: Show the classification and the remediation scope for approval
+  ansible.builtin.debug:
+    msg:
+      evidence: '{{ cis_compliance_evidence[-1].evidence }}'
+      states: '{{ cis_compliance_evidence[-1].counts }}'
+      requested: '{{ cis_compliance_remediation_rules or "(none)" }}'
+      job_tags: '{{ cis_compliance_plan.job_tags }}'
+      skip_tags: '{{ cis_compliance_plan.skip_tags }}'
+      not_remediated: '{{ cis_compliance_plan.dropped }}'
+      reboot_required: '{{ cis_compliance_plan.reboot_required }}'
+
+- name: Pass the remediation plan to later workflow nodes
+  ansible.builtin.set_stats:
+    data:
+      # set_stats does not template mapping keys; build the per-host mapping as a value.
+      cis_plan: '{{ {inventory_hostname: cis_compliance_plan} }}'
+    per_host: false
+    aggregate: true

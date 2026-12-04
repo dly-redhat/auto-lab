@@ -1,0 +1,10 @@
+---
+# Workflow node: reboot only hosts whose remediated rules require it.
+- name: Reboot hosts that need it after CIS remediation
+  hosts: cis_targets
+  gather_facts: false
+  tasks:
+    - name: Reboot when a remediated rule requires it
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: reboot

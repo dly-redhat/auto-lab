@@ -1,0 +1,53 @@
+---
+# Operator inputs (workflow survey). cis_compliance_remediation_rules takes rule IDs
+# separated by commas or spaces, or the keyword all_failed.
+cis_compliance_profile: cis_server_l2
+cis_compliance_remediation_rules: ''
+
+# Layer 1 job templates registered by profiles/<profile>/install.yml.
+cis_compliance_profiles:
+  cis_server_l1:
+    xccdf_id: xccdf_org.ssgproject.content_profile_cis_server_l1
+    base_profile: cis_server_l1
+    title: CIS RHEL 9 Level 1 Server
+    assessment_template: CIS L1 Server | Assessment
+    remediation_template: CIS L1 Server | Remediation
+  cis_server_l2:
+    xccdf_id: xccdf_org.ssgproject.content_profile_cis
+    base_profile: cis
+    title: CIS RHEL 9 Level 2 Server
+    assessment_template: CIS L2 Server | Assessment
+    remediation_template: CIS L2 Server | Remediation
+
+# Hosts in scope and where Layer 1 keeps a persistent copy of the findings.
+cis_compliance_target_group: cis_targets
+cis_compliance_results_host: ''
+# Under the report viewer's root so native OpenSCAP reports open in the browser
+# (a separate subdirectory; other reports there are unaffected).
+cis_compliance_results_dir: /var/tmp/auto-lab-reports/cis-scans
+
+# Exception records: one YAML file per exception, reviewed in Git.
+cis_compliance_exception_dir: '{{ playbook_dir }}/../exceptions/cis'
+cis_compliance_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+
+# Rules that are always passed as skip_tags so remediation cannot lock out the
+# automation account (key-based SSH with passwordless sudo). The first four are
+# CIS rule IDs; sudo_require_authentication is not a CIS rule in this SSG version.
+cis_compliance_lockout_guard:
+  - sudo_remove_nopasswd
+  - sudo_remove_no_authenticate
+  - accounts_password_set_max_life_existing
+  - accounts_password_set_min_life_existing
+  - sudo_require_authentication
+
+# Extra vars for the Layer 1 Remediation job template, evaluated per remediated host
+# (cis_compliance_remediation_host). cis_banner_text keeps the SSG banner rule aligned
+# with the existing banner policy from that host's inventory.
+cis_compliance_remediation_vars:
+  cis_banner_text: >-
+    {{ hostvars[cis_compliance_remediation_host].compliance_banner_baseline_text }}
+
+cis_compliance_job_timeout: 3600
+# Reboot only with this explicit opt-in (set on the reboot job template).
+cis_compliance_reboot_allowed: false
+cis_compliance_reboot_timeout: 900

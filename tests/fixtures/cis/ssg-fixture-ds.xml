@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Minimal stand-in for ssg-rhel9-ds.xml: one Benchmark, two profiles, four rules. -->
+<Benchmark xmlns="http://checklists.nist.gov/xccdf/1.2" id="xccdf_org.ssgproject.content_benchmark_RHEL-9">
+  <version>0.1.82</version>
+  <Profile id="xccdf_org.ssgproject.content_profile_cis">
+    <title>CIS Red Hat Enterprise Linux 9 Benchmark for Level 2 - Server</title>
+    <select idref="xccdf_org.ssgproject.content_rule_partition_for_var" selected="true"/>
+    <select idref="xccdf_org.ssgproject.content_rule_banner_etc_issue_cis" selected="true"/>
+    <select idref="xccdf_org.ssgproject.content_rule_grub2_audit_argument" selected="true"/>
+    <select idref="xccdf_org.ssgproject.content_rule_sshd_set_keepalive" selected="true"/>
+    <select idref="xccdf_org.ssgproject.content_rule_package_telnet_removed" selected="false"/>
+    <select idref="xccdf_org.ssgproject.content_group_services" selected="true"/>
+  </Profile>
+  <Profile id="xccdf_org.ssgproject.content_profile_cis_server_l1">
+    <title>CIS Red Hat Enterprise Linux 9 Benchmark for Level 1 - Server</title>
+    <select idref="xccdf_org.ssgproject.content_rule_banner_etc_issue_cis" selected="true"/>
+    <select idref="xccdf_org.ssgproject.content_rule_sshd_set_keepalive" selected="true"/>
+  </Profile>
+  <Rule id="xccdf_org.ssgproject.content_rule_partition_for_var" severity="low">
+    <title>Ensure /var Located On Separate Partition</title>
+    <reference href="https://www.cisecurity.org/benchmark/red_hat_linux/">1.1.2.3.1</reference>
+  </Rule>
+  <Rule id="xccdf_org.ssgproject.content_rule_banner_etc_issue_cis" severity="medium">
+    <title>Ensure Local Login   Warning Banner Is Configured Properly</title>
+    <reference href="https://www.cisecurity.org/benchmark/red_hat_linux/">1.7.2</reference>
+    <reference href="https://www.cisecurity.org/controls/">4.1</reference>
+    <reference href="https://www.pcisecuritystandards.org/documents/PCI_DSS_v3-2-1.pdf">Req-2.2</reference>
+  </Rule>
+  <Rule id="xccdf_org.ssgproject.content_rule_grub2_audit_argument" severity="low">
+    <title>Enable Auditing for Processes Which Start Prior to the Audit Daemon</title>
+  </Rule>
+  <Rule id="xccdf_org.ssgproject.content_rule_sshd_set_keepalive" severity="medium">
+    <title>Set SSH Client Alive Count Max</title>
+  </Rule>
+  <Rule id="xccdf_org.ssgproject.content_rule_package_telnet_removed" severity="low">
+    <title>Uninstall telnet</title>
+  </Rule>
+</Benchmark>

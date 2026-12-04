@@ -1,0 +1,14 @@
+---
+# Workflow nodes "report" (before approval) and "report" (before/after, at the end).
+- name: Publish the CIS compliance report
+  hosts: cis_targets
+  gather_facts: false
+  tasks:
+    - name: Classify every assessment in the workflow history
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: evidence
+
+    - name: Render the HTML and JSON report
+      ansible.builtin.include_role:
+        name: cis_report

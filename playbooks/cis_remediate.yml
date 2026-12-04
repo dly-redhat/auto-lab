@@ -1,0 +1,10 @@
+---
+# Workflow node after approval: launch the Layer 1 remediation job template.
+- name: Remediate the approved CIS rules
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Launch tag-scoped remediation per host
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: remediate

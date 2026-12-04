@@ -1,0 +1,25 @@
+---
+- name: Require the explicit reboot opt-in
+  ansible.builtin.assert:
+    that:
+      - cis_compliance_reboot_allowed is boolean
+      - cis_compliance_reboot_allowed
+    fail_msg: Set cis_compliance_reboot_allowed=true on the reboot job template.
+
+- name: Decide whether this host needs a reboot
+  ansible.builtin.set_fact:
+    cis_compliance_needs_reboot: >-
+      {{ inventory_hostname in cis_remediation | default({}) and
+         cis_plan[inventory_hostname].reboot_required | default(false) | bool }}
+
+- name: Reboot to apply boot-time and kernel settings
+  ansible.builtin.reboot:
+    reboot_timeout: '{{ cis_compliance_reboot_timeout }}'
+    msg: Reboot requested by the approved CIS remediation workflow
+  become: true
+  when: cis_compliance_needs_reboot
+
+- name: Report hosts that did not need a reboot
+  ansible.builtin.debug:
+    msg: No remediated rule on {{ inventory_hostname }} requires a reboot.
+  when: not cis_compliance_needs_reboot

@@ -1,0 +1,57 @@
+---
+# compliance-cis-rhel9: runtime for the CIS L1/L2 assessment and remediation
+# job templates. Build on an external device (never on M5), for linux/amd64:
+#   see profiles/README.md for the exact build, verification and push commands.
+version: 3
+
+images:
+  base_image:
+    # Pinned by digest after inspection; update deliberately and record it.
+    # ee-minimal-rhel9:2.16 (ansible-core 2.16.20, RHEL 9.9), created 2026-11-13.
+    name: registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9@sha256:e5fbdcbf59c6d737139a342a66a5c14302be5ac50a4173d411d71afaf66c1460  # yamllint disable-line rule:line-length
+
+dependencies:
+  galaxy: requirements.yml
+
+options:
+  package_manager_path: /usr/bin/microdnf
+  tags:
+    - compliance-cis-rhel9:latest
+
+additional_build_files:
+  - src: centos-stream-9.repo
+    dest: configs
+  - src: RPM-GPG-KEY-centosofficial
+    dest: configs
+
+additional_build_steps:
+  # Galaxy server settings arrive as build arguments; they exist only in the
+  # discarded galaxy build stage, never in the final image.
+  prepend_galaxy:
+    - ARG ANSIBLE_GALAXY_SERVER_LIST
+    - ARG ANSIBLE_GALAXY_SERVER_CERTIFIED_URL
+    - ARG ANSIBLE_GALAXY_SERVER_CERTIFIED_AUTH_URL
+    - ARG ANSIBLE_GALAXY_SERVER_CERTIFIED_TOKEN
+    - ARG ANSIBLE_GALAXY_SERVER_GALAXY_URL
+  append_final:
+    - COPY _build/configs/centos-stream-9.repo /etc/yum.repos.d/centos-stream-9.repo
+    - COPY _build/configs/RPM-GPG-KEY-centosofficial /etc/pki/rpm-gpg/RPM-GPG-KEY-centosofficial
+    - >-
+      RUN microdnf install -y --setopt=install_weak_deps=0
+      --enablerepo=centos9-baseos --enablerepo=centos9-appstream
+      scap-security-guide-0.1.82-1.el9
+      openscap-scanner-1.3.16-1.el9
+      openscap-utils-1.3.16-1.el9
+      && microdnf clean all
+      && rm -f /etc/yum.repos.d/centos-stream-9.repo
+    # Fail the build early if expected content is missing.
+    - RUN test -f /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+    - RUN test -f /usr/share/scap-security-guide/ansible/rhel9-playbook-cis.yml
+    - RUN test -f /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml
+    - RUN autotailor --help > /dev/null && oscap --version > /dev/null
+    - RUN ansible-galaxy collection list ansible.posix | grep -q "ansible.posix  *2.2.0"
+    - RUN ansible-galaxy collection list community.general | grep -q "community.general  *11.4.10"
+    - LABEL org.opencontainers.image.title="compliance-cis-rhel9"
+    - >-
+      LABEL io.autolab.ssg-version="0.1.82"
+      io.autolab.openscap-version="1.3.16"

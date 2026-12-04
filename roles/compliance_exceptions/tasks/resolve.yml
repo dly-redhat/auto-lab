@@ -1,0 +1,36 @@
+---
+# Generic step shared by the SNMP/banner demo and rule-ID profiles such as CIS:
+# validate every supplied exception record and resolve it before any change.
+- name: Require a known profile and a valid control catalog
+  ansible.builtin.assert:
+    that:
+      - compliance_exceptions_profile is string
+      - compliance_exceptions_profile is match('^[a-z0-9_]+$')
+      - compliance_exceptions_controls is sequence
+      - compliance_exceptions_controls is not string
+      - compliance_exceptions_controls | length > 0
+      - >-
+        compliance_exceptions_controls | select('match', '^[a-z0-9][a-z0-9_-]*$') | list |
+        length == compliance_exceptions_controls | length
+      - >-
+        compliance_exceptions_profile != 'linux_demo' or
+        compliance_exceptions_controls | sort ==
+        ['console_login_banner', 'snmp_community', 'snmp_service']
+    fail_msg: >-
+      Controls must be lowercase rule IDs; the linux_demo profile implements exactly
+      three named controls, not a complete CIS benchmark.
+
+- name: Resolve every exception before making any configuration changes
+  ansible.builtin.set_fact:
+    compliance_exceptions_time: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+    compliance_exceptions_resolved: '{{ compliance_exceptions_input | exception_policy_resolve }}'
+  vars:
+    compliance_exceptions_input:
+      date: "{{ now(utc=true, fmt='%Y-%m-%d') }}"
+      host: '{{ inventory_hostname }}'
+      groups: '{{ group_names }}'
+      profile: '{{ compliance_exceptions_profile }}'
+      controls: '{{ compliance_exceptions_controls }}'
+      group: '{{ compliance_exceptions_group }}'
+      control: '{{ compliance_exceptions_control }}'
+      host_records: '{{ compliance_exceptions_host }}'

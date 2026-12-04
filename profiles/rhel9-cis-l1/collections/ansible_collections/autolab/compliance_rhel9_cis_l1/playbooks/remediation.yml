@@ -1,0 +1,44 @@
+---
+# Runs the SSG-shipped playbook unchanged, limited to the rule IDs in job_tags.
+# The guard tasks are tagged "always"; never pass "always" in skip_tags.
+# The guard targets the same hosts so a job limit cannot skip it; the checks
+# themselves run once on the execution node.
+- name: Guard CIS Level 1 Server remediation scope
+  hosts: all
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  vars:
+    compliance_profile_xccdf_id: xccdf_org.ssgproject.content_profile_cis_server_l1
+    compliance_ssg_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+    compliance_ssg_playbook: /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml
+  tasks:
+    - name: Read the rule IDs the SSG playbook can remediate
+      autolab.compliance_rhel9_cis_l1.ssg_rule_tags:
+        datastream: '{{ compliance_ssg_datastream }}'
+        profile_id: '{{ compliance_profile_xccdf_id }}'
+        playbook: '{{ compliance_ssg_playbook }}'
+      register: compliance_rule_tags
+      delegate_to: localhost
+      run_once: true
+      tags: [always]
+
+    - name: Require job tags that name remediable CIS rule IDs only
+      ansible.builtin.assert:
+        that:
+          - ansible_run_tags | length > 0
+          - "'all' not in ansible_run_tags"
+          - ansible_run_tags | difference(compliance_rule_tags.rules.keys() | list) | length == 0
+        fail_msg: >-
+          Launch with job_tags set to CIS rule IDs from SSG {{ compliance_rule_tags.ssg_version }}.
+          Not remediable here: {{ ansible_run_tags | difference(compliance_rule_tags.rules.keys()
+          | list) | join(', ') }}. Severity, strategy and reference tags are rejected.
+        success_msg: >-
+          Remediating {{ ansible_run_tags | sort | join(', ') }}; skipping
+          {{ ansible_skip_tags | sort | join(', ') or 'nothing' }}.
+      run_once: true
+      tags: [always]
+
+- name: Apply the SCAP Security Guide CIS Level 1 Server remediation
+  ansible.builtin.import_playbook: >-
+    /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml

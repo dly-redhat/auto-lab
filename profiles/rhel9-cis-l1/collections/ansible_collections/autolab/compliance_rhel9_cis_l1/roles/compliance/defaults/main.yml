@@ -1,0 +1,33 @@
+---
+# Profile identity. These match the SCAP Security Guide (SSG) content in the EE.
+compliance_profile: cis_server_l1
+compliance_profile_xccdf_id: xccdf_org.ssgproject.content_profile_cis_server_l1
+compliance_ssg_playbook: /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml
+
+# Expected SSG version; the assessment fails if the EE carries different content.
+# Set on the Assessment job template by install.yml. Empty disables the check.
+ssg_version: ''  # noqa: var-naming[no-role-prefix]
+
+# SSG datastream inside the EE and its copy on the target.
+compliance_ssg_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+ssg_datastream_target_path: /tmp/ssg-rhel9-ds.xml  # noqa: var-naming[no-role-prefix]
+
+# Raw XCCDF results on the target and normalized findings on the execution node.
+target_results_dir: /tmp/compliance-scan  # noqa: var-naming[no-role-prefix]
+compliance_results_dir: /tmp/compliance-results
+ndjson_batch_size: 500  # noqa: var-naming[no-role-prefix]
+
+# Scanner package installed only when missing and removed again afterwards.
+compliance_scanner_package: openscap-scanner
+compliance_remove_scanner: true
+
+# Optional per-host tailoring, keyed by inventory hostname. Each value is an
+# autotailor JSON document (ComplianceAsCode tailoring schema) with one profile
+# whose base_profile_id is this profile's short ID (cis or cis_server_l1).
+compliance_tailoring: {}
+
+# Optional: an inventory host that keeps a copy of the NDJSON findings, because
+# the execution node's /tmp disappears with the EE container after the job.
+compliance_publish_host: ''
+compliance_publish_dir: /var/tmp/compliance-results
+compliance_run_id: "{{ awx_job_id | default(now(utc=true, fmt='%Y%m%dT%H%M%SZ')) }}"

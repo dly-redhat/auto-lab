@@ -1,0 +1,23 @@
+---
+- name: Require a supported CIS profile and an in-scope host
+  ansible.builtin.assert:
+    that:
+      - cis_compliance_profile in cis_compliance_profiles
+      - cis_compliance_target_group in groups
+      - inventory_hostname in groups[cis_compliance_target_group]
+    fail_msg: >-
+      cis_compliance_profile must be one of {{ cis_compliance_profiles | list | join(', ') }}
+      and the host must be in {{ cis_compliance_target_group }}.
+
+- name: List the exception record files in Git
+  ansible.builtin.set_fact:
+    cis_compliance_record_files: >-
+      {{ query('ansible.builtin.fileglob', cis_compliance_exception_dir ~ '/*.yml') | sort }}
+  run_once: true
+
+- name: Read the exception records
+  ansible.builtin.set_fact:
+    cis_compliance_records: >-
+      {{ (query('ansible.builtin.file', *cis_compliance_record_files)
+          if cis_compliance_record_files | length > 0 else []) | map('from_yaml') | list }}
+  run_once: true

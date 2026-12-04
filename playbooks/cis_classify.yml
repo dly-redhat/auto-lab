@@ -1,0 +1,10 @@
+---
+# Workflow node: classify findings with exceptions and plan the remediation scope.
+- name: Classify CIS findings and plan remediation
+  hosts: cis_targets
+  gather_facts: false
+  tasks:
+    - name: Classify the latest findings
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: classify

@@ -1,0 +1,83 @@
+---
+# Runs once, after cis_compliance evidence.yml has set cis_compliance_evidence on each host.
+- name: Resolve the report identifier once for this invocation
+  ansible.builtin.set_fact:
+    cis_report_resolved_run_id: '{{ cis_report_run_id }}'
+  run_once: true
+
+- name: Validate the report inputs and destination
+  ansible.builtin.assert:
+    that:
+      - cis_report_expected_hosts is sequence
+      - cis_report_expected_hosts is not string
+      - cis_report_expected_hosts | length > 0
+      - cis_report_host in hostvars
+      - cis_report_directory.startswith('/')
+      - cis_report_resolved_run_id | string is match('^[A-Za-z0-9_-]+$')
+      - cis_assessments | default([]) | length > 0
+    fail_msg: Supply expected hosts, a report host and the workflow's assessment history.
+  run_once: true
+
+- name: Collect every expected host's evidence, including hosts without findings
+  ansible.builtin.set_fact:
+    cis_report_data:
+      schema_version: 1
+      run_id: '{{ cis_report_resolved_run_id }}'
+      generated_utc: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+      profile: '{{ cis_compliance_profile | default(cis_assessments[0].profile) }}'
+      assessments: '{{ cis_assessments }}'
+      remediation_jobs: '{{ cis_remediation | default({}) }}'
+      plan: '{{ cis_plan | default({}) }}'
+      hosts: >-
+        {% set out = {} %}{% for host in cis_report_expected_hosts %}{%
+           set _ = out.update({host: {
+             'evidence': hostvars[host].cis_compliance_evidence | default([]),
+             'exceptions': hostvars[host].cis_compliance_exceptions | default({})}}) %}{%
+           endfor %}{{ out }}
+  run_once: true
+
+- name: Create a private report directory on the report host
+  ansible.builtin.file:
+    path: '{{ cis_report_directory }}/{{ cis_report_resolved_run_id }}'
+    state: directory
+    mode: '0700'
+  delegate_to: '{{ cis_report_host }}'
+  run_once: true
+
+- name: Save machine-readable evidence
+  ansible.builtin.copy:
+    content: |
+      {{ cis_report_data | to_nice_json }}
+    dest: '{{ cis_report_directory }}/{{ cis_report_resolved_run_id }}/{{ cis_report_name }}.json'
+    mode: '0600'
+  delegate_to: '{{ cis_report_host }}'
+  run_once: true
+
+- name: Save the HTML report
+  ansible.builtin.template:
+    src: cis_report.html.j2
+    dest: '{{ cis_report_directory }}/{{ cis_report_resolved_run_id }}/{{ cis_report_name }}.html'
+    mode: '0600'
+  delegate_to: '{{ cis_report_host }}'
+  run_once: true
+
+- name: Summarize the report in the job output
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.key }}: {{ item.value.evidence | map(attribute='phase') |
+      zip(item.value.evidence | map(attribute='counts')) | list
+      if item.value.evidence | selectattr('evidence') | list | length > 0
+      else 'NO EVIDENCE - not counted as passing' }}
+  loop: '{{ cis_report_data.hosts | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+  run_once: true
+
+- name: Publish the report location
+  ansible.builtin.set_stats:
+    data:
+      cis_report_location: >-
+        {{ cis_report_host }}:{{ cis_report_directory }}/{{ cis_report_resolved_run_id }}/{{
+           cis_report_name }}.html
+    per_host: false
+  run_once: true

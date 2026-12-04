@@ -1,0 +1,16 @@
+---
+# One reviewed exception per file; the file name must be <id>.yml.
+# control is the SSG rule ID (as in the findings and remediation tags).
+id: CIS-EXC-001
+profile: cis_server_l2
+control: partition_for_var
+host: rhel_standard
+status: approved
+kind: waiver
+allowed_deviation: /var stays on the root logical volume instead of a separate partition.
+reason: >-
+  The lab guest is built from a single-volume RHEL KVM image; repartitioning is out of
+  scope for this demonstration.
+approved_by: demo_security_reviewer
+ticket: CHG-0001
+expires: '2027-06-30'
