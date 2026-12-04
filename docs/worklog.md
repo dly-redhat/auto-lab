@@ -1325,3 +1325,7 @@ explicitly (an API launch without them returns 400 even though the survey has de
   passwordless sudo and password aging for the automation account unchanged; scanner absent.
 - Workflow 260: empty plan, no Remediation job, before/after identical (95 s).
 - `Auto Lab | Check policy` job 272: successful, changed=0.
+- Cleanup: gateway token 7 revoked (`DELETE /api/gateway/v1/tokens/7/` -> 204; a follow-up
+  call with it -> 401) and `/private/tmp/auto-lab-cis-session` deleted. Still in AAP: the
+  launcher token in `Auto Lab | CIS launcher token` (needed for the demo) and the hub
+  registry credential.
