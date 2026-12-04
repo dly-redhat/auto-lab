@@ -1,27 +1,13 @@
 ---
-- name: Require an explicit operation and the implemented control catalog
+- name: Require an explicit operation for the SNMP and banner demo
   ansible.builtin.assert:
     that:
       - compliance_exceptions_operation in ['audit', 'remediate']
       - compliance_exceptions_profile == 'linux_demo'
-      - >-
-        compliance_exceptions_controls | sort ==
-        ['console_login_banner', 'snmp_community', 'snmp_service']
-    fail_msg: This demo implements three named controls, not a complete CIS benchmark.
+    fail_msg: This role's audit/remediate flow implements the SNMP and banner demo only.
 
-- name: Resolve every exception before making any configuration changes
-  ansible.builtin.set_fact:
-    compliance_exceptions_time: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
-    compliance_exceptions_resolved: '{{ compliance_exceptions_input | exception_policy_resolve }}'
-  vars:
-    compliance_exceptions_input:
-      date: "{{ now(utc=true, fmt='%Y-%m-%d') }}"
-      host: '{{ inventory_hostname }}'
-      groups: '{{ group_names }}'
-      profile: '{{ compliance_exceptions_profile }}'
-      group: '{{ compliance_exceptions_group }}'
-      control: '{{ compliance_exceptions_control }}'
-      host_records: '{{ compliance_exceptions_host }}'
+- name: Validate and resolve every exception record
+  ansible.builtin.include_tasks: resolve.yml
 
 - name: Block enforcement when any selected approval needs review
   ansible.builtin.assert:

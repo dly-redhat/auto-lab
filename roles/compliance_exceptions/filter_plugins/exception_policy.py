@@ -1,10 +1,19 @@
-"""Resolve reviewed exceptions without turning waivers or missing evidence into passes."""
+"""Resolve reviewed exceptions without turning waivers or missing evidence into passes.
+
+Serves the fixed SNMP/banner demo catalog and rule-ID profiles such as CIS.
+"""
 from datetime import datetime
 import re
 
 from ansible.errors import AnsibleFilterError
 
+# The SNMP/banner demo keeps its fixed three-control catalog and value rules.
+DEMO_PROFILE = 'linux_demo'
 CONTROLS = ('snmp_service', 'snmp_community', 'console_login_banner')
+# Any other profile (for example cis_server_l2) supplies its own catalog of rule IDs,
+# such as SCAP Security Guide rule IDs. Those records are waivers with a stated deviation.
+RULE_ID = re.compile(r'[a-z0-9][a-z0-9_]*')
+CIS_RESULTS = {'pass': 'pass', 'fixed': 'pass', 'fail': 'fail', 'notapplicable': 'not_applicable'}
 
 
 def require(condition, message):
@@ -21,6 +30,18 @@ def iso_date(value):
         raise AnsibleFilterError('Exception date is not a real calendar date') from error
 
 
+def control_catalog(data):
+    """Return the controls an exception may name for the requested profile."""
+    if data['profile'] == DEMO_PROFILE:
+        return CONTROLS
+    controls = data.get('controls')
+    require(isinstance(controls, list) and controls and
+            all(isinstance(item, str) and RULE_ID.fullmatch(item) for item in controls),
+            'This profile needs a catalog of lowercase rule IDs')
+    require(len(set(controls)) == len(controls), 'Duplicate rule ID in the catalog')
+    return tuple(controls)
+
+
 def resolve_policy(data):
     """Explicit precedence: control record > host record > group record.
 
@@ -28,7 +49,8 @@ def resolve_policy(data):
     An expired/revoked higher-priority record blocks fallback and enforcement.
     """
     today = iso_date(data['date'])
-    candidates = {control: [] for control in CONTROLS}
+    demo = data['profile'] == DEMO_PROFILE
+    candidates = {control: [] for control in control_catalog(data)}
     ids = set()
     for rank, scope in enumerate(('group', 'host', 'control')):
         records = data.get('host_records' if scope == 'host' else scope, [])
@@ -41,7 +63,8 @@ def resolve_policy(data):
                         for key in required), 'Exception metadata is incomplete')
             require(record['id'] not in ids, 'Duplicate exception ID')
             ids.add(record['id'])
-            require(record['control'] in CONTROLS, 'Unknown demo control ID')
+            require(record['control'] in candidates,
+                    'Unknown demo control ID' if demo else 'Rule ID is not in this profile')
             require(record['profile'] == data['profile'], 'Exception profile mismatch')
             require(record['status'] in ('approved', 'pending', 'revoked'),
                     'Invalid exception approval status')
@@ -53,7 +76,13 @@ def resolve_policy(data):
                 require(record.get('host') == data['host'], 'Exception host scope mismatch')
             value = record.get('value', {})
             require(isinstance(value, dict), 'Exception value must be a mapping')
-            if record['kind'] == 'waiver':
+            if not demo:
+                require(record['kind'] == 'waiver' and not value,
+                        'Rule exceptions are waivers without an alternate value')
+                require(isinstance(record.get('allowed_deviation'), str)
+                        and record['allowed_deviation'].strip(),
+                        'Rule exceptions must state the allowed deviation')
+            elif record['kind'] == 'waiver':
                 require(not value, 'A waiver cannot also supply an alternate value')
             elif record['control'] == 'snmp_service':
                 require(set(value) == {'enabled'} and type(value['enabled']) is bool,
@@ -100,7 +129,20 @@ def disposition(resolution, baseline, effective, applicable=True, evidence=True)
     return 'pass'
 
 
+def rule_disposition(resolution, result):
+    """Classify one scanner result for a rule-ID profile.
+
+    Expired, pending or revoked exceptions are never a silent pass, whatever the scan says.
+    """
+    if resolution['review_required']:
+        return 'exception_review_required'
+    if resolution['active']:
+        return 'approved_exception'
+    return CIS_RESULTS.get(result, 'unknown')
+
+
 class FilterModule:
     def filters(self):
         return {'exception_policy_resolve': resolve_policy,
-                'exception_policy_disposition': disposition}
+                'exception_policy_disposition': disposition,
+                'exception_policy_rule_disposition': rule_disposition}

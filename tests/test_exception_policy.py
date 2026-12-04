@@ -98,5 +98,64 @@ class ExceptionPolicyTests(unittest.TestCase):
             self.resolved()
 
 
+class RuleProfileTests(unittest.TestCase):
+    """Rule-ID profiles (CIS) reuse the same model without the SNMP value rules."""
+
+    def setUp(self):
+        self.data = {'date': '2026-12-04', 'host': 'rhel_standard', 'groups': ['cis_targets'],
+                     'profile': 'cis_server_l2', 'controls': ['partition_for_var', 'banner_etc_issue_cis'],
+                     'group': [], 'host_records': [], 'control': []}
+        self.record = {'id': 'BOH-CIS-EXC-001', 'control': 'partition_for_var',
+                       'profile': 'cis_server_l2', 'host': 'rhel_standard', 'status': 'approved',
+                       'kind': 'waiver', 'allowed_deviation': '/var stays on the root filesystem',
+                       'reason': 'Lab guest has one root volume', 'approved_by': 'reviewer',
+                       'ticket': 'BOH-CHG-001', 'expires': '2027-06-30'}
+
+    def resolved(self, rule='partition_for_var'):
+        return policy.resolve_policy(self.data)[rule]
+
+    def test_any_catalog_rule_id_is_accepted(self):
+        self.data['host_records'] = [self.record]
+        result = self.resolved()
+        self.assertTrue(result['active'])
+        self.assertEqual(policy.rule_disposition(result, 'notselected'), 'approved_exception')
+        self.assertEqual(policy.rule_disposition(self.resolved('banner_etc_issue_cis'), 'fail'), 'fail')
+
+    def test_expired_exception_requires_review_and_never_passes(self):
+        self.data['host_records'] = [dict(self.record, expires='2026-12-03')]
+        for scanned in ('pass', 'fail', 'notselected'):
+            self.assertEqual(policy.rule_disposition(self.resolved(), scanned),
+                             'exception_review_required')
+
+    def test_scanner_results_map_to_report_states(self):
+        baseline = self.resolved()
+        expected = {'pass': 'pass', 'fixed': 'pass', 'fail': 'fail', 'notapplicable': 'not_applicable',
+                    'error': 'unknown', 'notchecked': 'unknown', 'notselected': 'unknown',
+                    'missing': 'unknown'}
+        for scanned, state in expected.items():
+            self.assertEqual(policy.rule_disposition(baseline, scanned), state)
+
+    def test_rule_records_are_validated(self):
+        for change in ({'control': 'not_in_catalog'}, {'kind': 'alternate'}, {'allowed_deviation': ''},
+                       {'value': {'text': 'x'}}, {'profile': 'cis_server_l1'}, {'expires': '2027-02-30'},
+                       {'host': 'rhel_exception'}):
+            with self.subTest(change=change):
+                self.data['host_records'] = [dict(self.record, **change)]
+                with self.assertRaises(AnsibleFilterError):
+                    self.resolved()
+
+    def test_catalog_is_required_and_validated(self):
+        for controls in (None, [], ['Bad-ID'], ['dup', 'dup']):
+            with self.subTest(controls=controls):
+                self.data['controls'] = controls
+                with self.assertRaises(AnsibleFilterError):
+                    policy.resolve_policy(self.data)
+
+    def test_demo_profile_ignores_supplied_catalog(self):
+        demo = {'date': '2026-12-04', 'host': 'h', 'groups': [], 'profile': 'linux_demo',
+                'controls': ['partition_for_var'], 'group': [], 'host_records': [], 'control': []}
+        self.assertEqual(sorted(policy.resolve_policy(demo)), sorted(policy.CONTROLS))
+
+
 if __name__ == '__main__':
     unittest.main()
