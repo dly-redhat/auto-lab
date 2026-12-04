@@ -312,32 +312,52 @@ Steps marked **user** need the user's credentials or approval.
 
 ## Demo runbook
 
-Draft; not yet run end to end. It will be corrected after the first verified run.
+Verified on 2026-12-04 up to the approval in step 5 (workflows 220 and 233); steps 6–8
+follow the same, already verified, workflow path with a non-empty plan.
 
-1. **Baseline.** Launch `Auto Lab | CIS compliance` with the defaults (Level 2).
-   Validate shows `partition_for_var` unselected by tailoring. Open the pre-remediation
-   report (`http://<rhel_standard>:8080/<workflow id>/cis-report-assessment.html`):
-   `partition_for_var` is `approved_exception` with `CIS-EXC-001`; other rules show
-   their real state. Deny the approval (nothing changes) or approve with no failing
-   selected rules.
-2. **Exception shown.** Point to `exceptions/cis/CIS-EXC-001.yml` and the
-   report's exception table (approval reference, expiry, allowed deviation).
-3. **Break the login banner.** Launch `Auto Lab | Seed intentional drift - admin only`
-   with `demo_drift_allowed: true`, `demo_drift_control: console_login_banner`, and
-   `demo_drift_text: "\\S\nKernel \\r on an \\m\n"` (OS details in `/etc/issue`, mode
-   0600). Note: this is the existing SNMP demo's template and inventory.
-4. **Rescan fails.** Launch the CIS workflow again: `banner_etc_issue_cis` and
-   `file_permissions_etc_issue` are `fail` in the pre-remediation report; the classify
-   job lists them as `job_tags`, with the excepted rule and the lockout guard in
-   `skip_tags`.
-5. **Approve.** An approver approves the node.
-6. **Remediate.** The `CIS L2 Server | Remediation` job runs only those two rules with
-   `cis_banner_text` set to the existing banner text; no reboot is needed for them.
-7. **Rescan passes.** The final report (`cis-report-before-after.html`) shows both rules
-   `fail` -> `pass` and the exception unchanged.
-8. **Rerun shows no changes.** Launch the workflow again and approve: classify finds
-   nothing to remediate; the Remediation job is not launched. The Layer 1 assessment
-   reports changes only for the temporary scanner package.
+Before the demo: open the tunnel (`ssh -N -L 8080:192.168.122.101:8080 diem@192.168.86.44`)
+and keep `http://localhost:8080/` open.
+
+1. **Baseline.** Launch **Auto Lab | CIS compliance** with the defaults (CIS profile
+   `cis_server_l2`, rules `banner_etc_issue_cis file_permissions_etc_issue`).
+   - *validate* shows `partition_for_var` unselected by tailoring.
+   - *assess* starts `CIS L2 Server | Assessment` as `autolab-cis-launcher` (open it from
+     the Jobs list) on the tailored profile: 194 fail, 170 pass, 36 not applicable.
+   - *classify* shows an empty `job_tags` list (both banner rules pass), `skip_tags` with
+     `partition_for_var` and the lockout guard.
+   - Open `http://localhost:8080/<workflow id>/cis-report-assessment.html`, then the
+     *OpenSCAP report* link for the native report.
+   - Approve: nothing is remediated, no reboot; the before/after report shows no change.
+2. **Exception shown.** Show `exceptions/cis/CIS-EXC-001.yml` in Git and the report's
+   exception table (approval reference, expiry, allowed deviation). The native report
+   does not list the rule; our report shows it as `approved_exception`.
+3. **Break the login banner.** Launch **Auto Lab | Seed intentional drift - admin only**
+   with extra vars:
+
+   ```yaml
+   demo_drift_allowed: true
+   demo_drift_control: console_login_banner
+   demo_drift_text: "\\S\nKernel \\r on an \\m\n"
+   ```
+
+   This writes OS details into `/etc/issue` (and mode 0600, which CIS accepts as
+   stricter than 0644).
+4. **Rescan fails.** Launch the CIS workflow again with the defaults.
+   `banner_etc_issue_cis` is `fail` (195 fail); *classify* lists it as the only `job_tags`
+   entry and reports `file_permissions_etc_issue` as not failing.
+5. **Approve.** An approver opens the pending approval, checks the pre-remediation report
+   and the classify output, and approves.
+6. **Remediate.** `CIS L2 Server | Remediation` runs as `autolab-cis-launcher` with
+   `job_tags=banner_etc_issue_cis`, the skip list, and `cis_banner_text` set to the existing
+   banner text. No reboot is needed.
+7. **Rescan passes.** The final `cis-report-before-after.html` shows
+   `banner_etc_issue_cis: fail -> pass`, the exception unchanged, and links both native
+   reports.
+8. **Rerun shows no changes.** Launch the workflow again: *classify* has nothing to remediate,
+   no Remediation job is launched, and the before/after report shows no state changes.
+
+Reset between rehearsals: rerun step 3 to break the banner again. The existing banner/SNMP
+demo still passes after step 6, because the CIS remediation writes the same banner text.
 
 ## Validation
 

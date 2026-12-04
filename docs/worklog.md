@@ -1287,3 +1287,26 @@ JTs 31–34 only (role check passed: no other users or teams), six Layer 2 job t
 `Auto Lab | CIS compliance` workflow with survey, approval node and nine nodes, operator
 execute and approver approve roles, and the disabled schedule
 `Auto Lab | CIS L2 drift scan - disabled` on JT 33.
+
+## 2026-12-04 — CIS use case: first workflow runs (~11:30–12:00 CST)
+
+API launches of `Auto Lab | CIS compliance` (template 41) with the survey answers passed
+explicitly (an API launch without them returns 400 even though the survey has defaults).
+
+- Workflow 204: assess job 206 failed — `localhost` steps do not see `group_vars/cis_targets`.
+  Fixed (results host and banner text read from the target hosts); pushed `0d58ecb`;
+  project 27 advanced through the bootstrap stage.
+- Workflow 210: ran to the approval, but every per-host artifact was keyed
+  `{{ inventory_hostname }}` (set_stats does not template keys): untailored scan, no
+  evidence in classify. Approval 216 denied. Fixed in Layer 1 and Layer 2, regression test
+  added; pushed `7a037bd`; project 27 advanced.
+- Workflow 220 (baseline): validate 221, assess 222 -> `CIS L2 Server | Assessment` 223 run by
+  `autolab-cis-launcher` on the tailored profile (194 fail, 170 pass, 36 NA, 1 not selected),
+  classify 224 (empty plan, skip list = exception + guard), report 225. Approval 226 approved
+  (empty plan, so no Remediation job could start): remediate 227 launched nothing, reboot
+  228 skipped, rescan 229, report 231 — workflow successful in 117 s.
+- Drift job 232 (`Seed intentional drift - admin only`, JT 13) wrote OS details to `/etc/issue`
+  on rhel_standard (mode 0600).
+- Workflow 233: classify 237 plans `job_tags=[banner_etc_issue_cis]` (195 fail);
+  `file_permissions_etc_issue` passes (0600 is stricter than CIS requires). **Approval 239
+  left pending** until the user takes the `cis-baseline-2026-12` snapshot.
