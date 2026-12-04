@@ -1057,3 +1057,66 @@ commands, and the bootstrap `memory_mib` caveat. Added this work log. Committed 
 the user reviews and pushes. No automation, inventory, or Controller configuration changed in
 the repository, so no Navigator run applies; structure, relative links, whitespace, and secret
 scans were checked.
+
+## 2026-12-04 — Bank of Hawaii CIS: discovery (read-only, ~08:30–08:50 CST)
+
+Branch: `main` fast-forwarded locally to `ops/m5-tuning` (`d592552`, not pushed); work
+continues on `boh/cis-compliance` from that commit.
+
+### M5 host and guests (read-only)
+
+Commands, via `ssh diem@192.168.86.44`:
+
+```bash
+hostname; uptime; whoami
+free -h; df -h / /var /home; podman system df
+V="virsh --readonly --connect qemu:///system"
+$V list --all
+$V dominfo <domain>; $V domblklist <domain> --details; $V domblkinfo <domain> <path> --human
+$V snapshot-list <domain> [--tree]
+podman exec automation-controller-task awx-manage check_license
+podman exec -i automation-controller-task awx-manage shell   # get_license() fields only
+podman exec -i automation-controller-task awx-manage shell   # JobHostSummary for rhel_standard after the snapshot
+```
+
+| Item | Observation |
+| --- | --- |
+| RAM / swap | 30 GiB total, 16 GiB available; swap 15 GiB, 0 used |
+| Disk | `/` (includes `/var`) 61 GiB free; `/home` 811 GiB free |
+| Podman (`diem`) | 18 images 18.2 GB (5.7 GB reclaimable), 22/29 containers running |
+| Guests | `aap-demo-rhel-standard` 2 vCPU / 4 GiB, disk 8.8 GiB used; `aap-demo-rhel-exception` 2 vCPU / 2 GiB, 5.8 GiB used; both running |
+| Snapshots | `cis-baseline` on `aap-demo-rhel-standard` (2026-11-16 19:30:39 -0500, shutoff); none on `rhel_exception` |
+| AAP license | enterprise, compliant, not expired, valid until 2027-02-03 23:59 EST (the user's "expired Nov 8" note was stale) |
+
+Controller jobs that touched `rhel_standard` after the snapshot (2026-11-17 00:30 UTC):
+15 host summaries, jobs 121–181 (pre-check, check policy, Lightspeed registration,
+security facts/report, CMDB sync/report). None failed on the guest except two
+`Security facts to CMDB` attempts (165, 169) that were retried successfully.
+
+### `rhel_standard` drift since `cis-baseline` (read-only)
+
+Command, via `ssh -J diem@192.168.86.44 aapdemo@192.168.122.101` with the pinned
+guest known-hosts file: `uptime -s`, `rpm -qa` by install time, `ls -l` on
+subscription/insights files, `find /etc -newermt "2026-11-17 00:31 UTC"`,
+`systemctl is-active auto-lab-reports`, `rpm -q` for OpenSCAP packages, `free -h`.
+
+- No RPMs installed since the snapshot. `scap-security-guide`, `openscap-scanner`,
+  and `openscap-utils` are not installed. RHEL 9.8; 3.6 GiB visible, 3.1 GiB available.
+- Changed since the snapshot: Lightspeed/insights registration and tags
+  (2026-11-17), `auto-lab-reports.service` (the `security_dashboard` report viewer,
+  `python3 -m http.server 8080`, active, 2026-11-19), RHSM facts and an
+  entitlement certificate, and boot-time rewrites (`tuned`, `resolv.conf`) after a
+  2026-11-24 reboot. Reverting to `cis-baseline` would undo the Veolia changes.
+
+### Mac research (no M5 involvement)
+
+- `ansible-tmm/solution-guides` at `b77de26` contains only the guide Markdown; the
+  `profiles/` code it describes is not public. Decision (user): build Layer 1 from the
+  guide's documented design using public Red Hat content.
+- CentOS Stream 9 container: `scap-security-guide-0.1.82-1.el9`, `openscap-utils` /
+  `openscap-scanner 1.3.16-1.el9`. `autotailor` supports `-j/--json-tailoring`.
+- SSG CIS playbooks: `rhel9-playbook-cis.yml` (L2 Server, 401 selected rules) and
+  `rhel9-playbook-cis_server_l1.yml` (295). Rule IDs are task tags (e.g.
+  `sshd_set_keepalive`, `accounts_tmout`, `banner_etc_issue_cis`); `partition_for_*`
+  rules have no Ansible tasks. Modules used beyond `ansible.builtin`:
+  `ansible.posix.sysctl`, `ansible.posix.mount`, `community.general.ini_file`.
