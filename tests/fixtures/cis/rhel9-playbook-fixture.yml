@@ -1,0 +1,27 @@
+---
+# Shape of an SSG profile playbook: rule IDs and strategy tags on tasks and blocks.
+- name: Fixture SSG playbook
+  hosts: all
+  vars:
+    cis_banner_text: Authorized users only.
+  tasks:
+    - name: Ensure Local Login Warning Banner Is Configured Properly
+      ansible.builtin.copy:
+        content: '{{ cis_banner_text }}'
+        dest: /etc/issue
+        mode: '0644'
+      tags:
+        - CCE-86147-3
+        - banner_etc_issue_cis
+        - medium_severity
+        - no_reboot_needed
+    - name: Grub audit argument
+      tags:
+        - grub2_audit_argument
+        - reboot_required
+        - low_severity
+      block:
+        - name: Update grub defaults
+          ansible.builtin.lineinfile:
+            path: /etc/default/grub
+            line: GRUB_CMDLINE_LINUX="audit=1"

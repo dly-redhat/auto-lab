@@ -1,0 +1,46 @@
+---
+# Builds cis_compliance_evidence for this host: one entry per assessment in the
+# workflow history, each with classified rows. Missing findings stay visible.
+- name: Require the workflow's assessment history
+  ansible.builtin.assert:
+    that:
+      - cis_assessments is defined
+      - cis_assessments is sequence
+      - cis_assessments | length > 0
+    fail_msg: Run this after the assessment node; cis_assessments was not passed in.
+
+- name: Load the exception records
+  ansible.builtin.include_tasks: records.yml
+
+- name: Locate this host's published findings for each assessment
+  ansible.builtin.set_fact:
+    cis_compliance_locations: '{{ cis_assessments | cis_compliance_locations(inventory_hostname) }}'
+
+# The results host keeps the files private to the automation account; no become needed.
+- name: Read the published NDJSON findings from the results host
+  ansible.builtin.slurp:
+    src: '{{ item.split(":", 1)[1] }}'
+  delegate_to: '{{ item.split(":", 1)[0] }}'
+  loop: '{{ cis_compliance_locations | select | unique | list }}'
+  register: cis_compliance_slurped
+
+- name: Parse the findings and derive the rule catalog
+  ansible.builtin.set_fact:
+    cis_compliance_findings: '{{ cis_compliance_findings_parsed }}'
+    cis_compliance_catalog: >-
+      {{ cis_compliance_findings_parsed | flatten | map(attribute='rule_id') | unique | list }}
+  vars:
+    cis_compliance_findings_parsed: >-
+      {{ cis_compliance_slurped.results | default([]) |
+         cis_compliance_parse_findings(cis_compliance_locations) }}
+
+- name: Resolve the exceptions for this host
+  ansible.builtin.include_tasks: resolve.yml
+  when: cis_compliance_catalog | length > 0
+
+- name: Classify every finding of every assessment
+  ansible.builtin.set_fact:
+    cis_compliance_evidence: >-
+      {{ cis_compliance_findings | cis_compliance_evidence(cis_assessments,
+         compliance_exceptions_resolved if cis_compliance_catalog | length > 0 else {}) }}
+    cis_compliance_exceptions: '{{ cis_compliance_exceptions | default({}) }}'

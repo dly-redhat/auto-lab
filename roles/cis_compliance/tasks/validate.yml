@@ -1,0 +1,52 @@
+---
+- name: Load the exception records
+  ansible.builtin.include_tasks: records.yml
+
+- name: Read the rule catalogs of every CIS profile from the SSG datastream
+  ansible.builtin.set_fact:
+    cis_compliance_catalogs: >-
+      {{ cis_compliance_datastream | cis_compliance_catalogs(cis_compliance_profiles) }}
+  run_once: true
+
+- name: Validate every exception record, including other hosts and profiles
+  ansible.builtin.set_fact:
+    cis_compliance_checked: >-
+      {{ cis_compliance_records | cis_compliance_check_records(
+           cis_compliance_record_files, cis_compliance_catalogs,
+           groups['all'], groups.keys() | list) | length }}
+  run_once: true
+
+- name: Select the rule catalog of the requested profile
+  ansible.builtin.set_fact:
+    cis_compliance_catalog: '{{ cis_compliance_catalogs[cis_profile] }}'
+
+- name: Resolve the exceptions for this host
+  ansible.builtin.include_tasks: resolve.yml
+
+- name: Build the tailoring document from active exceptions
+  ansible.builtin.set_fact:
+    cis_compliance_tailoring: >-
+      {{ compliance_exceptions_resolved | cis_compliance_tailoring(
+           inventory_hostname, cis_profile, cis_compliance_profiles[cis_profile]) }}
+
+- name: Show what the scan will exclude and what needs review
+  ansible.builtin.debug:
+    msg:
+      profile: '{{ cis_profile }} ({{ cis_compliance_catalog | length }} rules)'
+      records_validated: '{{ cis_compliance_checked }}'
+      unselected_by_tailoring: >-
+        {{ cis_compliance_tailoring.profiles[0].rules | default({}) | list }}
+      exception_review_required: >-
+        {{ cis_compliance_exceptions | dict2items |
+           selectattr('value.review_required') | map(attribute='key') | list }}
+
+- name: Pass the tailoring and exception summary to later workflow nodes
+  ansible.builtin.set_stats:
+    data:
+      cis_validation:
+        '{{ inventory_hostname }}':
+          profile: '{{ cis_profile }}'
+          tailoring: '{{ cis_compliance_tailoring }}'
+          exceptions: '{{ cis_compliance_exceptions }}'
+    per_host: false
+    aggregate: true

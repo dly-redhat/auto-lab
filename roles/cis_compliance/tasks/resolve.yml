@@ -1,0 +1,20 @@
+---
+# Expects cis_compliance_records and cis_compliance_catalog (rule IDs of cis_profile).
+- name: Resolve this host's exceptions with the shared exception model
+  ansible.builtin.include_role:
+    name: compliance_exceptions
+    tasks_from: resolve
+  vars:
+    compliance_exceptions_profile: '{{ cis_profile }}'
+    compliance_exceptions_controls: '{{ cis_compliance_catalog }}'
+    compliance_exceptions_host: '{{ cis_compliance_scoped.host }}'
+    compliance_exceptions_group: '{{ cis_compliance_scoped.group }}'
+    compliance_exceptions_control: []
+    cis_compliance_scoped: >-
+      {{ cis_compliance_records |
+         cis_compliance_split_records(inventory_hostname, group_names, cis_profile) }}
+
+- name: Summarize the exceptions that apply to this host
+  ansible.builtin.set_fact:
+    cis_compliance_exceptions: >-
+      {{ compliance_exceptions_resolved | cis_compliance_exception_summary }}

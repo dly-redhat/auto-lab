@@ -1,0 +1,5 @@
+---
+# Layer 1 copies NDJSON findings here; Layer 2 reports are served by the existing
+# report viewer on the same guest.
+cis_compliance_results_host: rhel_standard
+cis_report_host: rhel_standard

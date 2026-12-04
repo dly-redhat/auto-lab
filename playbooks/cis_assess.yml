@@ -1,0 +1,10 @@
+---
+# Workflow nodes "assess" and "rescan": launch the Layer 1 assessment job template.
+- name: Run the Layer 1 CIS assessment for the selected profile
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Launch the assessment and record its findings
+      ansible.builtin.include_role:
+        name: cis_compliance
+        tasks_from: assess

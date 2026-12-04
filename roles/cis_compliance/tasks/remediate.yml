@@ -1,0 +1,47 @@
+---
+- name: Require the approved remediation plan
+  ansible.builtin.assert:
+    that:
+      - cis_profile in cis_compliance_profiles
+      - cis_plan is defined
+      - cis_plan is mapping
+    fail_msg: Run this after the classify node; cis_plan was not passed in.
+
+- name: Select hosts with rules to remediate
+  ansible.builtin.set_fact:
+    cis_compliance_to_remediate: >-
+      {{ cis_plan | dict2items | selectattr('value.job_tags') |
+         selectattr('key', 'in', groups[cis_compliance_target_group]) | list }}
+
+- name: Report when there is nothing to remediate
+  ansible.builtin.debug:
+    msg: No selected rule is failing, remediable and free of exceptions; nothing to launch.
+  when: cis_compliance_to_remediate | length == 0
+
+- name: Check the launcher credential
+  ansible.builtin.include_tasks: launch_auth.yml
+  when: cis_compliance_to_remediate | length > 0
+
+- name: Launch the Layer 1 remediation job template per host and wait
+  ansible.controller.job_launch:
+    name: '{{ cis_compliance_profiles[cis_profile].remediation_template }}'
+    limit: '{{ item.key }}'
+    tags: '{{ item.value.job_tags | join(",") }}'
+    skip_tags: '{{ item.value.skip_tags | join(",") }}'
+    extra_vars: '{{ cis_compliance_remediation_vars }}'
+    wait: true
+    timeout: '{{ cis_compliance_job_timeout }}'
+  loop: '{{ cis_compliance_to_remediate }}'
+  loop_control:
+    label: '{{ item.key }}: {{ item.value.job_tags | join(",") }}'
+  register: cis_compliance_remediation_jobs
+
+- name: Pass the remediation jobs to the reboot and report nodes
+  ansible.builtin.set_stats:
+    data:
+      cis_remediation: >-
+        {{ dict(cis_compliance_remediation_jobs.results | default([]) |
+                map(attribute='item.key') |
+                zip(cis_compliance_remediation_jobs.results | default([]) |
+                    map(attribute='id'))) }}
+    per_host: false

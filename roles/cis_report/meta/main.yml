@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Auto Lab
+  description: HTML and JSON CIS compliance report with before/after comparison
+  license: GPL-3.0-or-later
+  min_ansible_version: '2.16'
+  platforms:
+    - name: EL
+      versions: ['9']
+dependencies: []

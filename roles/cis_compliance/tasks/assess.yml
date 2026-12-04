@@ -1,0 +1,57 @@
+---
+- name: Require a supported profile and a results host
+  ansible.builtin.assert:
+    that:
+      - cis_profile in cis_compliance_profiles
+      - cis_compliance_results_host in hostvars
+      - groups[cis_compliance_target_group] | default([]) | length > 0
+    fail_msg: Set cis_profile, cis_compliance_results_host and the target group.
+
+- name: Check the launcher credential
+  ansible.builtin.include_tasks: launch_auth.yml
+
+- name: Launch the Layer 1 assessment job template and wait for it
+  ansible.controller.job_launch:
+    name: '{{ cis_compliance_profiles[cis_profile].assessment_template }}'
+    limit: '{{ groups[cis_compliance_target_group] | join(",") }}'
+    extra_vars:
+      compliance_tailoring: '{{ cis_compliance_tailoring_by_host }}'
+      compliance_publish_host: '{{ cis_compliance_results_host }}'
+      compliance_publish_dir: '{{ cis_compliance_results_dir }}'
+    wait: true
+    timeout: '{{ cis_compliance_job_timeout }}'
+  vars:
+    # Host -> tailoring document, only for hosts with active exceptions.
+    cis_compliance_with_tailoring: >-
+      {{ cis_validation | default({}) | dict2items | selectattr('value.tailoring') | list }}
+    cis_compliance_tailoring_by_host: >-
+      {{ dict(cis_compliance_with_tailoring | map(attribute='key') |
+              zip(cis_compliance_with_tailoring | map(attribute='value.tailoring'))) }}
+  register: cis_compliance_assessment_job
+
+- name: Read the assessment summary the Layer 1 job reported
+  ansible.builtin.set_fact:
+    cis_compliance_assessment_hosts: >-
+      {{ (lookup('ansible.controller.controller_api',
+                 'jobs/' ~ cis_compliance_assessment_job.id ~ '/').artifacts | default({}))
+         .compliance_assessment | default({}) }}
+
+- name: Show the per-host result counts
+  ansible.builtin.debug:
+    msg:
+      job: '{{ cis_compliance_assessment_job.id }}'
+      counts: >-
+        {{ dict(cis_compliance_assessment_hosts | dict2items | map(attribute='key') |
+                zip(cis_compliance_assessment_hosts | dict2items | map(attribute='value.counts'))) }}
+
+- name: Append this assessment to the workflow's assessment history
+  ansible.builtin.set_stats:
+    data:
+      cis_assessments: >-
+        {{ cis_assessments | default([]) + [{
+             'job_id': cis_compliance_assessment_job.id,
+             'template': cis_compliance_profiles[cis_profile].assessment_template,
+             'profile': cis_profile,
+             'phase': 'before' if cis_assessments | default([]) | length == 0 else 'after',
+             'hosts': cis_compliance_assessment_hosts}] }}
+    per_host: false

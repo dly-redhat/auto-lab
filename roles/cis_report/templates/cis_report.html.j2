@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+{# Self-contained report: no external assets, so it renders offline and in tickets. #}
+{% set data = cis_report_data %}
+{% set states = ['pass', 'fail', 'approved_exception', 'exception_review_required', 'not_applicable', 'unknown'] %}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIS compliance report {{ data.run_id }}</title>
+<style>
+  :root { --fg:#1d1d1f; --muted:#5f6368; --bg:#ffffff; --panel:#f6f7f9; --line:#d9dce1;
+          --pass:#1e7b34; --fail:#b3261e; --exc:#1f5fa8; --review:#a35200; --na:#5f6368; --unk:#6b3fa0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg:#e8eaed; --muted:#a8adb4; --bg:#16181b; --panel:#1f2226; --line:#33373d;
+            --pass:#6fcf87; --fail:#f28b82; --exc:#8ab4f8; --review:#fbbc6b; --na:#a8adb4; --unk:#c58af9; }
+  }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg);
+         background:var(--bg); margin:0 auto; padding:24px 16px; max-width:1200px; }
+  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:18px; margin:32px 0 8px; }
+  h3 { font-size:15px; margin:20px 0 6px; }
+  .muted { color:var(--muted); }
+  .meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 16px;
+          background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin:12px 0; }
+  .meta div span { display:block; font-size:12px; color:var(--muted); }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:var(--panel); position:sticky; top:0; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  code { font-size:12px; }
+  .st { font-weight:600; white-space:nowrap; }
+  .st-pass { color:var(--pass); } .st-fail { color:var(--fail); } .st-approved_exception { color:var(--exc); }
+  .st-exception_review_required { color:var(--review); } .st-not_applicable { color:var(--na); }
+  .st-unknown { color:var(--unk); }
+  .alert { border:2px solid var(--fail); border-radius:8px; padding:10px 12px; margin:12px 0; font-weight:600; }
+  details summary { cursor:pointer; margin:8px 0; }
+</style>
+</head>
+<body>
+<h1>{{ data.profile_title | e }} compliance report</h1>
+<p class="muted">Run {{ data.run_id }} &middot; generated {{ data.generated_utc }} (UTC).
+Every expected host and every rule selected by the profile is listed. A host without
+findings shows NO EVIDENCE and is never counted as passing.</p>
+
+<div class="meta">
+  <div><span>Profile</span><code>{{ data.profile }}</code></div>
+  <div><span>Assessments (Layer 1 job IDs)</span>{% for a in data.assessments %}{{ a.phase }}: {{ a.job_id }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+  <div><span>Remediation jobs</span>{% for h, j in data.remediation_jobs.items() %}{{ h }}: {{ j }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</div>
+  <div><span>Expected hosts</span>{{ data.hosts | list | join(', ') }}</div>
+</div>
+
+<p class="muted">States: <span class="st st-pass">pass</span>, <span class="st st-fail">fail</span>,
+<span class="st st-approved_exception">approved_exception</span> (approved and unexpired; unselected by tailoring),
+<span class="st st-exception_review_required">exception_review_required</span> (expired, pending or revoked; scanned, never a pass),
+<span class="st st-not_applicable">not_applicable</span>, <span class="st st-unknown">unknown</span>
+(error, not checked or missing from the scan).</p>
+
+{% for host, info in data.hosts.items() %}
+{% set ev = info.evidence %}
+<h2>{{ host }}</h2>
+{% if ev | selectattr('evidence') | list | length == 0 %}
+<div class="alert">NO EVIDENCE: no findings were published for this host. Do not count it as passing.</div>
+{% else %}
+{% set first = (ev | selectattr('evidence') | first).rows[0] %}
+<div class="meta">
+  <div><span>SSG version</span>{{ first.ssg_version }}</div>
+  <div><span>Base profile</span><code>{{ first.profile_id }}</code></div>
+  {% for e in ev %}{% if e.evidence %}
+  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span>{{ e.rows[0].scan_start }} &ndash; {{ e.rows[0].scan_end }}<br><code>{{ e.rows[0].evaluated_profile_id }}</code></div>
+  {% else %}
+  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span><strong class="st-fail">NO EVIDENCE</strong></div>
+  {% endif %}{% endfor %}
+</div>
+
+<h3>Summary</h3>
+<div class="scroll"><table>
+  <tr><th>State</th>{% for e in ev %}<th class="num">{{ e.phase | capitalize }} (job {{ e.job_id }})</th>{% endfor %}</tr>
+  {% for s in states %}
+  <tr><td class="st st-{{ s }}">{{ s }}</td>{% for e in ev %}<td class="num">{{ e.counts[s] | default('&ndash;') }}</td>{% endfor %}</tr>
+  {% endfor %}
+  <tr><td><strong>Rules</strong></td>{% for e in ev %}<td class="num"><strong>{{ e.rows | length }}</strong></td>{% endfor %}</tr>
+</table></div>
+
+{% if info.exceptions %}
+<h3>Exceptions from Git</h3>
+<div class="scroll"><table>
+  <tr><th>Rule</th><th>Record</th><th>Status</th><th>Expires</th><th>Approval</th><th>Allowed deviation</th><th>Reason</th></tr>
+  {% for rule, x in info.exceptions | dictsort %}
+  <tr><td><code>{{ rule }}</code></td><td>{{ x.id }}</td>
+      <td class="st {{ 'st-approved_exception' if x.active else 'st-exception_review_required' }}">{{ x.status }}{{ '' if x.active else ' (review required)' }}</td>
+      <td>{{ x.expires }}</td><td>{{ x.ticket | e }} ({{ x.approved_by | e }})</td>
+      <td>{{ x.allowed_deviation | e }}</td><td>{{ x.reason | e }}</td></tr>
+  {% endfor %}
+</table></div>
+{% endif %}
+
+{% set plan = data.plan[host] | default({}) %}
+{% if plan %}
+<h3>Remediation scope</h3>
+<p>job_tags: <code>{{ plan.job_tags | join(',') or '(none)' }}</code><br>
+skip_tags: <code>{{ plan.skip_tags | join(',') }}</code><br>
+Reboot required: {{ plan.reboot_required }}</p>
+{% if plan.dropped %}<p class="muted">Not remediated: {% for r, why in plan.dropped | dictsort %}<code>{{ r }}</code> ({{ why }}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+{% endif %}
+
+{% set last = ev[-1] if ev[-1].evidence else (ev | selectattr('evidence') | list)[-1] %}
+{% set before = dict(ev[0].rows | map(attribute='rule_id') | zip(ev[0].rows | map(attribute='state'))) %}
+{% set changed = [] %}
+{% if ev | length > 1 %}{% for r in last.rows %}{% if before.get(r.rule_id) != r.state %}{% set _ = changed.append(r.rule_id) %}{% endif %}{% endfor %}{% endif %}
+{% if ev | length > 1 %}
+<h3>Changed between first and last scan ({{ changed | length }})</h3>
+{% if changed %}<p>{% for r in changed %}<code>{{ r }}</code>: <span class="st st-{{ before.get(r, 'unknown') }}">{{ before.get(r, 'missing') }}</span> &rarr; <span class="st st-{{ (last.rows | selectattr('rule_id', 'equalto', r) | first).state }}">{{ (last.rows | selectattr('rule_id', 'equalto', r) | first).state }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% else %}<p class="muted">No rule changed state.</p>{% endif %}
+{% endif %}
+
+<details{{ ' open' if ev | length == 1 else '' }}>
+<summary>All {{ last.rows | length }} rules</summary>
+<div class="scroll"><table>
+  <tr><th>Rule ID</th><th>Title</th><th>Severity</th><th>CIS</th>{% if ev | length > 1 %}<th>Before</th>{% endif %}<th>{{ 'After' if ev | length > 1 else 'State' }}</th><th>Scanner</th><th>Exception</th></tr>
+  {% for r in last.rows | sort(attribute='rule_id') %}
+  <tr><td><code>{{ r.rule_id }}</code></td><td>{{ r.title | e }}</td><td>{{ r.severity }}</td><td>{{ r.cis_ids | join(', ') }}</td>
+      {% if ev | length > 1 %}<td class="st st-{{ before.get(r.rule_id, 'unknown') }}">{{ before.get(r.rule_id, 'missing') }}</td>{% endif %}
+      <td class="st st-{{ r.state }}">{{ r.state }}</td><td>{{ r.result }}</td>
+      <td>{% if r.exception_id %}{{ r.exception_id }} (expires {{ r.exception_expires }}){% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+</details>
+{% endif %}
+{% endfor %}
+</body>
+</html>
