@@ -12,7 +12,7 @@ DEMO_PROFILE = 'linux_demo'
 CONTROLS = ('snmp_service', 'snmp_community', 'console_login_banner')
 # Any other profile (for example cis_server_l2) supplies its own catalog of rule IDs,
 # such as SCAP Security Guide rule IDs. Those records are waivers with a stated deviation.
-RULE_ID = re.compile(r'[a-z0-9][a-z0-9_]*')
+RULE_ID = re.compile(r'[a-z0-9][a-z0-9_-]*')
 CIS_RESULTS = {'pass': 'pass', 'fixed': 'pass', 'fail': 'fail', 'notapplicable': 'not_applicable'}
 
 

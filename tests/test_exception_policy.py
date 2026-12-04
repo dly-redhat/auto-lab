@@ -151,6 +151,11 @@ class RuleProfileTests(unittest.TestCase):
                 with self.assertRaises(AnsibleFilterError):
                     policy.resolve_policy(self.data)
 
+    def test_ssg_rule_ids_with_hyphens_are_valid(self):
+        self.data['controls'].append('package_net-snmp_removed')
+        self.data['host_records'] = [dict(self.record, control='package_net-snmp_removed')]
+        self.assertTrue(self.resolved('package_net-snmp_removed')['active'])
+
     def test_demo_profile_ignores_supplied_catalog(self):
         demo = {'date': '2026-12-04', 'host': 'h', 'groups': [], 'profile': 'linux_demo',
                 'controls': ['partition_for_var'], 'group': [], 'host_records': [], 'control': []}
