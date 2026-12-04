@@ -128,14 +128,15 @@
         - name: Check that the report shows every state, the change and missing evidence
           ansible.builtin.assert:
             that:
-              - "'NO EVIDENCE' in cis_test_report"
-              - "'fixture_missing' in cis_test_report"
+              - "'No scan results for fixture_missing' in cis_test_report"
               - "'TEST-CIS-EXC-001' in cis_test_report"
-              - "'exception_review_required' in cis_test_report"
-              - "'Changed between first and last scan (1)' in cis_test_report"
-              - "'SSG version</span>0.1.82' in cis_test_report"
+              - "'Needs review (approved)' in cis_test_report"
+              - "'What changed' in cis_test_report"
+              - "'Failing &rarr; Passing' in cis_test_report"
+              - "'0.1.82' in cis_test_report"
               - "'href=\"../cis-scans/101/localhost-report.html\"' in cis_test_report"
-              - "'No OpenSCAP report published' in cis_test_report"
+              - "'After: not published' in cis_test_report"
+              - "'Initial setup' in cis_test_report"
           vars:
             cis_test_report: '{{ cis_test_html.content | b64decode }}'
 

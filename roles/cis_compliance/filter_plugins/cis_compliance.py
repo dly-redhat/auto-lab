@@ -186,6 +186,60 @@ def report_link(location, report_host, report_directory):
     return '../' + path[len(prefix):]
 
 
+SEVERITY_ORDER = ('high', 'medium', 'low', 'unknown')
+
+
+def _section(row):
+    first = (row.get('cis_ids') or [''])[0].split('.')[0]
+    return first if first.isdigit() else 'other'
+
+
+def summary(rows):
+    """Business summary of one scan: score, severity of failures, per-section pass rates.
+
+    The score counts only rules that apply and are not covered by an approved
+    exception; review-required and unknown results count against it, never for it.
+    """
+    counts = state_counts(rows)
+    scored = counts['pass'] + counts['fail'] + counts['exception_review_required'] + counts['unknown']
+    failing = [row for row in rows if row['state'] == 'fail']
+    sections = {}
+    for row in rows:
+        entry = sections.setdefault(_section(row), dict.fromkeys(STATES, 0))
+        entry[row['state']] += 1
+    for entry in sections.values():
+        total = entry['pass'] + entry['fail'] + entry['exception_review_required'] + entry['unknown']
+        entry['scored'] = total
+        entry['score'] = round(100.0 * entry['pass'] / total, 1) if total else None
+    ordered = sorted(sections, key=lambda key: (key == 'other', int(key) if key.isdigit() else 0))
+    rank = {name: index for index, name in enumerate(SEVERITY_ORDER)}
+    return {
+        'counts': counts,
+        'total': len(rows),
+        'scored': scored,
+        'score': round(100.0 * counts['pass'] / scored, 1) if scored else None,
+        'failing_by_severity': {name: sum(1 for row in failing if row['severity'] == name)
+                                for name in SEVERITY_ORDER},
+        'sections': [dict(sections[key], section=key) for key in ordered],
+        'priority': sorted(failing, key=lambda row: (rank.get(row['severity'], 3),
+                                                      row.get('cis_ids') or ['~'], row['rule_id'])),
+    }
+
+
+def changes(before_rows, after_rows):
+    """Rules whose state differs between two scans, improvements first."""
+    before = {row['rule_id']: row['state'] for row in before_rows}
+    good = ('pass', 'approved_exception', 'not_applicable')
+    out = []
+    for row in after_rows:
+        old = before.get(row['rule_id'], 'unknown')
+        if old != row['state']:
+            out.append({'rule_id': row['rule_id'], 'title': row['title'], 'before': old,
+                        'after': row['state'], 'cis_ids': row.get('cis_ids', []),
+                        'improved': row['state'] in good and old not in good})
+    return sorted(out, key=lambda item: (not item['improved'], item['rule_id']))
+
+
 def state_counts(rows):
     counts = dict.fromkeys(STATES, 0)
     for row in rows:
@@ -244,5 +298,7 @@ class FilterModule:
             'cis_compliance_parse_findings': parse_findings,
             'cis_compliance_evidence': evidence,
             'cis_compliance_report_link': report_link,
+            'cis_compliance_summary': summary,
+            'cis_compliance_changes': changes,
             'cis_compliance_remediation_plan': remediation_plan,
         }

@@ -216,6 +216,34 @@ class CisFilterTests(unittest.TestCase):
                                          '/var/tmp/auto-lab-reports'), '')
         self.assertEqual(cis.report_link('', 'rhel_standard', '/r'), '')
 
+    def test_business_summary_scores_only_scored_rules(self):
+        rows = [
+            {'rule_id': 'a', 'title': 'A', 'severity': 'high', 'cis_ids': ['1.2.3'], 'state': 'fail'},
+            {'rule_id': 'b', 'title': 'B', 'severity': 'low', 'cis_ids': ['1.4'], 'state': 'pass'},
+            {'rule_id': 'c', 'title': 'C', 'severity': 'medium', 'cis_ids': ['5.1'], 'state': 'pass'},
+            {'rule_id': 'd', 'title': 'D', 'severity': 'medium', 'cis_ids': ['5.2'], 'state': 'approved_exception'},
+            {'rule_id': 'e', 'title': 'E', 'severity': 'low', 'cis_ids': [], 'state': 'not_applicable'},
+            {'rule_id': 'f', 'title': 'F', 'severity': 'medium', 'cis_ids': ['enable_x'], 'state': 'unknown'},
+        ]
+        result = cis.summary(rows)
+        # pass 2 of scored 4 (fail, pass, pass, unknown); exception and N/A excluded.
+        self.assertEqual((result['scored'], result['score']), (4, 50.0))
+        self.assertEqual(result['failing_by_severity']['high'], 1)
+        self.assertEqual([s['section'] for s in result['sections']], ['1', '5', 'other'])
+        self.assertEqual(result['sections'][1]['score'], 100.0)
+        self.assertEqual(result['priority'][0]['rule_id'], 'a')
+        self.assertIsNone(cis.summary([])['score'])
+
+    def test_changes_list_improvements_first(self):
+        before = [{'rule_id': 'a', 'title': 'A', 'state': 'fail'},
+                  {'rule_id': 'b', 'title': 'B', 'state': 'pass'},
+                  {'rule_id': 'c', 'title': 'C', 'state': 'pass'}]
+        after = [{'rule_id': 'a', 'title': 'A', 'state': 'pass'},
+                 {'rule_id': 'b', 'title': 'B', 'state': 'fail'},
+                 {'rule_id': 'c', 'title': 'C', 'state': 'pass'}]
+        result = cis.changes(before, after)
+        self.assertEqual([(c['rule_id'], c['improved']) for c in result], [('a', True), ('b', False)])
+
     def test_exception_summary_reports_review_state(self):
         summary = cis.exception_summary(self.resolve([copy.deepcopy(self.record)], date='2027-07-01'))
         self.assertEqual(list(summary), ['partition_for_var'])

@@ -1,137 +1,406 @@
 <!DOCTYPE html>
-{# Self-contained report: no external assets, so it renders offline and in tickets. #}
-{% set data = cis_report_data %}
-{% set titled = [] %}{% for h in data.hosts.values() %}{% for e in h.evidence %}{% if e.evidence %}{% set _ = titled.append(e.rows[0].profile_title) %}{% endif %}{% endfor %}{% endfor %}
-{% set profile_title = titled[0] if titled else data.profile %}
-{% set states = ['pass', 'fail', 'approved_exception', 'exception_review_required', 'not_applicable', 'unknown'] %}
+{# Business-facing CIS report. Self-contained (no external assets) so it renders offline,
+   prints cleanly and can be attached to a ticket. Technical identifiers sit at the end. #}
+{%- set data = cis_report_data -%}
+{%- set order = ['pass', 'approved_exception', 'exception_review_required', 'not_applicable', 'unknown', 'fail'] -%}
+{%- set label = {'pass': 'Passing', 'fail': 'Failing', 'approved_exception': 'Approved exception',
+                 'exception_review_required': 'Exception needs review', 'not_applicable': 'Not applicable',
+                 'unknown': 'Could not verify'} -%}
+{%- set icon = {'pass': '✓', 'fail': '✕', 'approved_exception': '◆', 'exception_review_required': '!',
+                'not_applicable': '–', 'unknown': '?'} -%}
+{%- set explain = {
+     'pass': 'The setting meets the benchmark.',
+     'fail': 'The setting does not meet the benchmark and is not covered by an exception.',
+     'approved_exception': 'A reviewed, unexpired exception in Git allows this deviation.',
+     'exception_review_required': 'An exception exists but is expired, pending or revoked; it is checked and never counted as passing.',
+     'not_applicable': 'The control does not apply to this system.',
+     'unknown': 'The scan could not confirm the setting (error, not checked or missing); never counted as passing.'} -%}
+{%- set sev_label = {'high': 'High', 'medium': 'Medium', 'low': 'Low', 'unknown': 'Unrated'} -%}
+{%- set hosts = data.hosts -%}
+{%- set fleet_first = [] -%}{%- set fleet_last = [] -%}{%- set titles = [] -%}{%- set versions = [] -%}
+{%- set with_evidence = [] -%}{%- set no_evidence = [] -%}
+{%- for h, info in hosts.items() -%}
+  {%- set scans = info.evidence | selectattr('evidence') | list -%}
+  {%- if scans -%}
+    {%- set _ = with_evidence.append(h) -%}
+    {%- set _ = fleet_first.extend(scans[0].rows) -%}{%- set _ = fleet_last.extend(scans[-1].rows) -%}
+    {%- set _ = titles.append(scans[-1].rows[0].profile_title) -%}{%- set _ = versions.append(scans[-1].rows[0].ssg_version) -%}
+  {%- else -%}
+    {%- set _ = no_evidence.append(h) -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- set two_scans = data.assessments | length > 1 -%}
+{%- set now_sum = fleet_last | cis_compliance_summary -%}
+{%- set first_sum = fleet_first | cis_compliance_summary -%}
+{%- set changed = fleet_first | cis_compliance_changes(fleet_last) if two_scans else [] -%}
+{%- set plan_hosts = data.plan | dict2items | selectattr('value.job_tags') | list -%}
+{%- set remediated = data.remediation_jobs | length > 0 -%}
+{%- set profile_title = titles[0] if titles else data.profile -%}
+{%- if two_scans -%}{%- set phase = 'After remediation' if remediated else 'Rescan complete' -%}
+{%- elif plan_hosts -%}{%- set phase = 'Awaiting approval' -%}
+{%- else -%}{%- set phase = 'Assessment' -%}{%- endif -%}
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CIS compliance report {{ data.run_id }}</title>
+<title>CIS compliance report</title>
 <style>
-  :root { --fg:#1d1d1f; --muted:#5f6368; --bg:#ffffff; --panel:#f6f7f9; --line:#d9dce1;
-          --pass:#1e7b34; --fail:#b3261e; --exc:#1f5fa8; --review:#a35200; --na:#5f6368; --unk:#6b3fa0; }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg:#e8eaed; --muted:#a8adb4; --bg:#16181b; --panel:#1f2226; --line:#33373d;
-            --pass:#6fcf87; --fail:#f28b82; --exc:#8ab4f8; --review:#fbbc6b; --na:#a8adb4; --unk:#c58af9; }
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --card: #ffffff; --ink: #0b0b0b; --ink-2: #52514e; --muted: #6f6d68;
+  --line: #e1e0d9; --ring: rgba(11,11,11,0.10); --accent: #2a78d6; --track: #e9e8e2;
+  --good: #0ca30c; --good-text: #006300; --critical: #d03b3b; --critical-text: #b02a2a; --warning: #fab219;
+  --serious: #ec835a; --neutral: #898781; --exception: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --card: #1f1f1d; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a3a197;
+    --line: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --track: #2c2c2a;
+    --good-text: #0ca30c; --critical-text: #f07c7c; --exception: #3987e5;
   }
-  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg);
-         background:var(--bg); margin:0 auto; padding:24px 16px; max-width:1200px; }
-  h1 { font-size:22px; margin:0 0 4px; } h2 { font-size:18px; margin:32px 0 8px; }
-  h3 { font-size:15px; margin:20px 0 6px; }
-  .muted { color:var(--muted); }
-  .meta { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px 16px;
-          background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin:12px 0; }
-  .meta div span { display:block; font-size:12px; color:var(--muted); }
-  .scroll { overflow-x:auto; }
-  table { border-collapse:collapse; width:100%; font-size:13px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { background:var(--panel); position:sticky; top:0; }
-  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
-  code { font-size:12px; }
-  .st { font-weight:600; white-space:nowrap; }
-  .st-pass { color:var(--pass); } .st-fail { color:var(--fail); } .st-approved_exception { color:var(--exc); }
-  .st-exception_review_required { color:var(--review); } .st-not_applicable { color:var(--na); }
-  .st-unknown { color:var(--unk); }
-  .alert { border:2px solid var(--fail); border-radius:8px; padding:10px 12px; margin:12px 0; font-weight:600; }
-  details summary { cursor:pointer; margin:8px 0; }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --card: #1f1f1d; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #a3a197;
+  --line: #2c2c2a; --ring: rgba(255,255,255,0.10); --accent: #3987e5; --track: #2c2c2a;
+  --good-text: #0ca30c; --critical-text: #f07c7c; --exception: #3987e5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 24px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+.sub { color: var(--ink-2); margin: 0; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px;
+        font-size: 13px; font-weight: 600; background: var(--track); color: var(--ink); white-space: nowrap; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.pill.wait::before { background: var(--warning); } .pill.done::before { background: var(--good); }
+.actions button { font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line);
+                  background: var(--card); color: var(--ink); cursor: pointer; }
+.card { background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px var(--ring); padding: 20px 24px; margin-bottom: 20px; }
+.card > .lead, .card .lead { color: var(--ink-2); margin: 0 0 16px; font-size: 14px; }
+.hero { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 24px; align-items: center; }
+.hero-figure { font-size: 56px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.hero-label { color: var(--ink-2); font-size: 14px; margin-top: 8px; }
+.delta { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 600; }
+.delta.up { color: var(--good-text); } .delta.down { color: var(--critical-text); } .delta.flat { color: var(--muted); }
+.summary-list { margin: 0; padding-left: 18px; color: var(--ink); }
+.summary-list li { margin: 4px 0; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 20px; }
+.kpi { background: var(--surface); border-radius: 10px; box-shadow: 0 0 0 1px var(--ring); padding: 12px 14px; }
+.kpi .k-label { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.kpi .k-value { font-size: 28px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi .k-note { color: var(--muted); font-size: 12px; }
+.kpi .k-note.better { color: var(--good-text); } .kpi .k-note.worse { color: var(--critical-text); }
+.badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%;
+         font-size: 11px; font-weight: 700; color: #fff; flex: none; }
+.b-pass { background: var(--good); } .b-fail { background: var(--critical); } .b-approved_exception { background: var(--exception); }
+.b-exception_review_required { background: var(--warning); color: #0b0b0b; } .b-not_applicable { background: var(--neutral); }
+.b-unknown { background: var(--serious); }
+.state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
+.segbar { display: flex; gap: 2px; height: 40px; border-radius: 6px; overflow: hidden; margin: 8px 0 10px; }
+.segbar.thin { height: 14px; border-radius: 4px; margin: 4px 0; }
+.seg { display: flex; align-items: center; justify-content: center; min-width: 3px;
+       color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: default; }
+.seg.s-pass { background: var(--good); } .seg.s-fail { background: var(--critical); } .seg.s-approved_exception { background: var(--exception); }
+.seg.s-exception_review_required { background: var(--warning); color: #0b0b0b; } .seg.s-not_applicable { background: var(--neutral); } .seg.s-unknown { background: var(--serious); }
+.scanrow + .legend { margin-top: 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.scanrow { display: grid; grid-template-columns: 80px 1fr 56px; gap: 12px; align-items: center; font-size: 13px; color: var(--ink-2); }
+.scanrow .pct { text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px; }
+.card { min-width: 0; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em;
+     padding: 8px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.rid { display: block; color: var(--muted); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sev { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.sev::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--track); box-shadow: 0 0 0 1px var(--ring); }
+.sev-high::before { background: var(--critical); } .sev-medium::before { background: var(--serious); }
+.sev-low::before { background: var(--warning); }
+.nowrap { white-space: nowrap; }
+.meter { display: grid; grid-template-columns: minmax(150px, 210px) 1fr 52px; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.meter:last-child { border-bottom: 0; }
+.meter .track { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.meter .fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.meter .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.meter .cnt { display: block; color: var(--muted); font-size: 12px; }
+.change { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.change:last-child { border-bottom: 0; }
+.arrow { font-weight: 700; width: 16px; text-align: center; } .arrow.up { color: var(--good-text); } .arrow.down { color: var(--critical-text); }
+.alert { border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; background: var(--card);
+         box-shadow: inset 4px 0 0 var(--critical), 0 0 0 1px var(--ring); font-weight: 600; }
+.note { color: var(--muted); font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+input[type="search"] { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); min-width: 240px; }
+details > summary { cursor: pointer; font-weight: 600; }
+.tech dt { color: var(--muted); font-size: 12px; margin-top: 8px; } .tech dd { margin: 0; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+a { color: var(--accent); }
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--card); font-size: 13px;
+       padding: 6px 10px; border-radius: 6px; max-width: 280px; display: none; }
+@media (max-width: 640px) { .hero { grid-template-columns: 1fr; } .meter { grid-template-columns: 1fr 52px; } .meter .track { grid-column: 1 / -1; grid-row: 2; } input[type="search"] { min-width: 0; width: 100%; } }
+@media print {
+  body { background: #fff; } .wrap { padding: 0; } .actions, .chips, input[type="search"], #tip { display: none !important; }
+  .card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+}
+@media (forced-colors: active) { .seg, .badge, .fill { forced-color-adjust: none; } }
 </style>
 </head>
 <body>
-<h1>{{ profile_title | e }}: compliance report</h1>
-<p class="muted">Run {{ data.run_id }} &middot; generated {{ data.generated_utc }} (UTC).
-Every expected host and every rule selected by the profile is listed. A host without
-findings shows NO EVIDENCE and is never counted as passing.</p>
+<div class="wrap">
 
-<div class="meta">
-  <div><span>Profile</span><code>{{ data.profile }}</code></div>
-  <div><span>Assessments (Layer 1 job IDs)</span>{% for a in data.assessments %}{{ a.phase }}: {{ a.job_id }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
-  <div><span>Remediation jobs</span>{% for h, j in data.remediation_jobs.items() %}{{ h }}: {{ j }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</div>
-  <div><span>Expected hosts</span>{{ data.hosts | list | join(', ') }}</div>
-</div>
+<header class="top">
+  <div>
+    <h1>CIS compliance report</h1>
+    <p class="sub">{{ profile_title | e }} &middot; {{ hosts | length }} server{{ '' if hosts | length == 1 else 's' }}
+      &middot; generated {{ data.generated_utc | replace('T', ' ') | replace('Z', ' UTC') }}</p>
+  </div>
+  <div class="actions" style="display:flex; gap:10px; align-items:center">
+    <span class="pill {{ 'wait' if phase == 'Awaiting approval' else ('done' if two_scans else '') }}">{{ phase }}</span>
+    <button type="button" onclick="window.print()">Print / save as PDF</button>
+  </div>
+</header>
 
-<p class="muted">Each scan also has OpenSCAP's native report (linked above per host). It lists
-evaluated rules only, so rules excluded by an approved exception appear here as
-<span class="st st-approved_exception">approved_exception</span> but not in the native report.</p>
+{% if no_evidence %}
+<div class="alert" role="alert">No scan results for {{ no_evidence | join(', ') }}. These servers are not counted as compliant.</div>
+{% endif %}
 
-<p class="muted">States: <span class="st st-pass">pass</span>, <span class="st st-fail">fail</span>,
-<span class="st st-approved_exception">approved_exception</span> (approved and unexpired; unselected by tailoring),
-<span class="st st-exception_review_required">exception_review_required</span> (expired, pending or revoked; scanned, never a pass),
-<span class="st st-not_applicable">not_applicable</span>, <span class="st st-unknown">unknown</span>
-(error, not checked or missing from the scan).</p>
+{% if now_sum.total %}
+<section class="card" aria-labelledby="exec">
+  <div class="hero">
+    <div>
+      <div class="hero-figure">{{ '%.0f' | format(now_sum.score) if now_sum.score is not none else '–' }}%</div>
+      <div class="hero-label">of scored controls pass{% if two_scans %} after remediation{% endif %}</div>
+      {% if two_scans and first_sum.score is not none and now_sum.score is not none %}
+        {% set d = now_sum.score - first_sum.score %}
+        <span class="delta {{ 'up' if d > 0 else ('down' if d < 0 else 'flat') }}">
+          {{ '▲' if d > 0 else ('▼' if d < 0 else '■') }} {{ '%+.1f' | format(d) }} points since the first scan</span>
+      {% endif %}
+    </div>
+    <div>
+      <h2 id="exec">Summary</h2>
+      {% set n_fail = now_sum.counts.fail %}{% set n_exc = now_sum.counts.approved_exception %}{% set n_rev = now_sum.counts.exception_review_required %}
+      <ul class="summary-list">
+        <li><b>{{ now_sum.counts.pass }}</b> of {{ now_sum.scored }} scored controls pass on {{ with_evidence | length }} server{{ '' if with_evidence | length == 1 else 's' }}.</li>
+        <li><b>{{ n_fail }}</b> control{{ ' fails' if n_fail == 1 else 's fail' }}{% if now_sum.failing_by_severity.high %}, including <b>{{ now_sum.failing_by_severity.high }} high-severity</b>{% endif %}.</li>
+        <li><b>{{ n_exc }}</b> control{{ ' is' if n_exc == 1 else 's are' }} covered by an approved exception{% if n_rev %}; <b>{{ n_rev }}</b> exception{{ ' needs' if n_rev == 1 else 's need' }} review{% endif %}.</li>
+        {% if two_scans %}{% set n_up = changed | selectattr('improved') | list | length %}{% set n_down = changed | rejectattr('improved') | list | length %}
+        <li><b>{{ n_up }}</b> control{{ '' if n_up == 1 else 's' }} improved and <b>{{ n_down }}</b> got worse between the first and the last scan.</li>
+        {% elif plan_hosts %}{% set n_plan = plan_hosts | map(attribute='value.job_tags') | flatten | length %}
+        <li><b>{{ n_plan }}</b> control{{ ' is' if n_plan == 1 else 's are' }} proposed for remediation, awaiting approval.</li>{% endif %}
+      </ul>
+      <p class="note" style="margin:10px 0 0">The score counts controls that apply and are not covered by an approved exception
+        ({{ now_sum.scored }} of {{ now_sum.total }}). Controls that need review or could not be verified count as not passing.</p>
+    </div>
+  </div>
 
-{% for host, info in data.hosts.items() %}
-{% set ev = info.evidence %}
-<h2>{{ host }}</h2>
-{% if ev | selectattr('evidence') | list | length == 0 %}
-<div class="alert">NO EVIDENCE: no findings were published for this host. Do not count it as passing.</div>
-{% else %}
-{% set first = (ev | selectattr('evidence') | first).rows[0] %}
-<div class="meta">
-  <div><span>SSG version</span>{{ first.ssg_version }}</div>
-  <div><span>Base profile</span><code>{{ first.profile_id }}</code></div>
-  {% for e in ev %}{% if e.evidence %}
-  {% set native = e.native_report | default('') | cis_compliance_report_link(cis_report_host, cis_report_directory) %}
-  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span>{{ e.rows[0].scan_start }} &ndash; {{ e.rows[0].scan_end }}<br><code>{{ e.rows[0].evaluated_profile_id }}</code><br>{% if native %}<a href="{{ native }}">OpenSCAP report</a>{% elif e.native_report | default('') %}OpenSCAP report: <code>{{ e.native_report }}</code>{% else %}No OpenSCAP report published{% endif %}</div>
+  <div class="kpis">
+    {% for s in ['fail', 'approved_exception', 'exception_review_required', 'not_applicable', 'unknown'] %}
+    <div class="kpi">
+      <div class="k-label"><span class="badge b-{{ s }}" aria-hidden="true">{{ icon[s] }}</span>{{ label[s] }}</div>
+      <div class="k-value">{{ now_sum.counts[s] }}</div>
+      {% if two_scans %}{% set dd = now_sum.counts[s] - first_sum.counts[s] %}{% set bad_up = s in ['fail', 'exception_review_required', 'unknown'] %}
+      <div class="k-note {{ '' if dd == 0 or s not in ['fail', 'exception_review_required', 'unknown'] else ('worse' if dd > 0 else 'better') }}">{{ 'no change' if dd == 0 else ('%+d' | format(dd) ~ ' since first scan') }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card" aria-labelledby="split">
+  <h2 id="split">Where the {{ now_sum.total }} controls stand</h2>
+  <p class="lead">Every control in the profile is accounted for. Hover a segment for its count.</p>
+  {% macro bar(summ, thin=false) -%}
+  <div class="segbar{{ ' thin' if thin else '' }}" role="img" aria-label="{% for s in order %}{{ label[s] }} {{ summ.counts[s] }}{% if not loop.last %}, {% endif %}{% endfor %}">
+    {%- for s in order if summ.counts[s] > 0 -%}
+    {%- set pct = 100.0 * summ.counts[s] / summ.total -%}
+    <div class="seg s-{{ s }}" style="flex: {{ summ.counts[s] }} 1 0" data-tip="{{ label[s] }}: {{ summ.counts[s] }} ({{ '%.0f' | format(pct) }}%)" title="{{ label[s] }}: {{ summ.counts[s] }}">{% if not thin and pct >= 6 %}{{ summ.counts[s] }}{% endif %}</div>
+    {%- endfor -%}
+  </div>
+  {%- endmacro %}
+  {% if two_scans %}
+  <div class="scanrow"><span>First scan</span>{{ bar(first_sum, true) }}<span class="pct">{{ '%.0f' | format(first_sum.score) if first_sum.score is not none else '–' }}%</span></div>
+  <div class="scanrow"><span>Last scan</span>{{ bar(now_sum, true) }}<span class="pct">{{ '%.0f' | format(now_sum.score) if now_sum.score is not none else '–' }}%</span></div>
   {% else %}
-  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span><strong class="st-fail">NO EVIDENCE</strong></div>
-  {% endif %}{% endfor %}
+  {{ bar(now_sum) }}
+  {% endif %}
+  <ul class="legend">
+    {% for s in order %}<li title="{{ explain[s] }}"><span class="badge b-{{ s }}" aria-hidden="true">{{ icon[s] }}</span>{{ label[s] }} <b>{{ now_sum.counts[s] }}</b></li>{% endfor %}
+  </ul>
+</section>
+
+{% if two_scans %}
+<section class="card" aria-labelledby="changes">
+  <h2 id="changes">What changed</h2>
+  <p class="lead">Controls whose result differs between the first scan and the last scan.</p>
+  {% for c in changed %}
+  <div class="change"><span class="arrow {{ 'up' if c.improved else 'down' }}" aria-hidden="true">{{ '▲' if c.improved else '▼' }}</span>
+    <div><b>{{ c.title | e }}</b> &mdash; {{ label[c.before] }} &rarr; {{ label[c.after] }}<span class="rid">{{ c.rule_id }}{% if c.cis_ids %} &middot; CIS {{ c.cis_ids[0] }}{% endif %}</span></div></div>
+  {% else %}
+  <p class="note">No control changed state.</p>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if data.plan | length > 0 %}
+<section class="card" aria-labelledby="plan">
+  <h2 id="plan">{{ 'Remediation performed' if remediated else 'Proposed remediation' }}</h2>
+  <p class="lead">{{ 'Only the approved controls below were changed.' if remediated else 'These controls are failing and can be fixed automatically. Nothing changes until an approver accepts this plan.' }}</p>
+  {% for h, plan in data.plan.items() %}
+  {% set rows_by = {} %}{% for e in (hosts[h].evidence | default([]) | selectattr('evidence') | list)[:1] %}{% for r in e.rows %}{% set _ = rows_by.update({r.rule_id: r}) %}{% endfor %}{% endfor %}
+  {% if data.plan | length > 1 %}<h3 style="font-size:15px; margin:12px 0 6px">{{ h }}</h3>{% endif %}
+  {% if plan.job_tags %}
+  <table><thead><tr><th>Control {{ 'fixed' if remediated else 'to fix' }}</th><th>Severity</th><th>CIS</th></tr></thead><tbody>
+  {% for t in plan.job_tags %}{% set r = rows_by.get(t, {}) %}{% set sv = r.severity | default('unknown') %}
+  <tr><td>{{ (r.title | default(t)) | e }}<span class="rid">{{ t }}</span></td><td><span class="sev sev-{{ sv }}">{{ sev_label.get(sv, 'Unrated') }}</span></td><td>{{ (r.cis_ids | default([]))[:1] | join }}</td></tr>
+  {% endfor %}</tbody></table>
+  <p class="note">Restart required: {{ 'yes, the workflow restarts the server' if plan.reboot_required else 'no' }}.</p>
+  {% else %}
+  <p class="note">No selected control is failing and fixable, so no change is planned{{ '' if data.plan | length == 1 else ' for this server' }}.</p>
+  {% endif %}
+  <details style="margin-top:10px"><summary>Protected from change ({{ plan.skip_tags | length }})</summary>
+    <p class="note">Controls under an exception, and settings that keep the automation account able to sign in, are never changed by this workflow.</p>
+    <ul>{% for t in plan.skip_tags %}{% set r = rows_by.get(t, {}) %}<li>{{ (r.title | default(t)) | e }} <span class="rid">{{ t }}{% if r.exception_id | default('') %} &middot; exception {{ r.exception_id }}{% else %} &middot; sign-in safeguard{% endif %}</span></li>{% endfor %}</ul>
+    {% if plan.dropped %}<p class="note">Requested but not changed: {% for r, why in plan.dropped | dictsort %}{{ r }} ({{ why }}){% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="grid2">
+<section class="card" aria-labelledby="priority">
+  <h2 id="priority">Priority findings</h2>
+  <p class="lead">Failing controls, most severe first{% if now_sum.priority | length > 10 %} (top 10 of {{ now_sum.priority | length }}){% endif %}.</p>
+  {% if now_sum.priority %}
+  <table><thead><tr><th>Control</th><th>Severity</th></tr></thead><tbody>
+  {% for r in now_sum.priority[:10] %}
+  <tr><td>{{ r.title | e }}<span class="rid">{{ r.rule_id }}{% if r.cis_ids %} &middot; CIS {{ r.cis_ids[0] }}{% endif %}{% if hosts | length > 1 %} &middot; {{ r.host }}{% endif %}</span></td>
+      <td><span class="sev sev-{{ r.severity }}">{{ sev_label.get(r.severity, 'Unrated') }}</span></td></tr>
+  {% endfor %}</tbody></table>
+  <p class="note">Failing by severity: {% for s in ['high', 'medium', 'low', 'unknown'] %}{{ sev_label[s] }} {{ now_sum.failing_by_severity[s] }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+  {% else %}<p class="note">No failing controls.</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="sections">
+  <h2 id="sections">Compliance by CIS section</h2>
+  <p class="lead">Share of scored controls that pass in each benchmark section.</p>
+  {% for s in now_sum.sections if s.scored > 0 %}
+  <div class="meter" data-tip="{{ cis_report_section_names.get(s.section, 'Section ' ~ s.section) }}: {{ s.pass }} of {{ s.scored }} pass">
+    <div>{{ cis_report_section_names.get(s.section, 'Section ' ~ s.section) }}<span class="cnt">{{ s.pass }} of {{ s.scored }} pass{% if s.approved_exception %} &middot; {{ s.approved_exception }} excepted{% endif %}</span></div>
+    <div class="track" role="img" aria-label="{{ s.score }} percent pass"><div class="fill" style="width: {{ s.score }}%"></div></div>
+    <div class="val">{{ '%.0f' | format(s.score) }}%</div>
+  </div>
+  {% endfor %}
+</section>
 </div>
 
-<h3>Summary</h3>
-<div class="scroll"><table>
-  <tr><th>State</th>{% for e in ev %}<th class="num">{{ e.phase | capitalize }} (job {{ e.job_id }})</th>{% endfor %}</tr>
-  {% for s in states %}
-  <tr><td class="st st-{{ s }}">{{ s }}</td>{% for e in ev %}<td class="num">{{ e.counts[s] | default('&ndash;') }}</td>{% endfor %}</tr>
-  {% endfor %}
-  <tr><td><strong>Rules</strong></td>{% for e in ev %}<td class="num"><strong>{{ e.rows | length }}</strong></td>{% endfor %}</tr>
-</table></div>
-
-{% if info.exceptions %}
-<h3>Exceptions from Git</h3>
-<div class="scroll"><table>
-  <tr><th>Rule</th><th>Record</th><th>Status</th><th>Expires</th><th>Approval</th><th>Allowed deviation</th><th>Reason</th></tr>
-  {% for rule, x in info.exceptions | dictsort %}
-  <tr><td><code>{{ rule }}</code></td><td>{{ x.id }}</td>
-      <td class="st {{ 'st-approved_exception' if x.active else 'st-exception_review_required' }}">{{ x.status }}{{ '' if x.active else ' (review required)' }}</td>
-      <td>{{ x.expires }}</td><td>{{ x.ticket | e }} ({{ x.approved_by | e }})</td>
-      <td>{{ x.allowed_deviation | e }}</td><td>{{ x.reason | e }}</td></tr>
-  {% endfor %}
-</table></div>
+{% set exc = [] %}{% for h, info in hosts.items() %}{% for rule, x in info.exceptions.items() %}{% set _ = exc.append({'host': h, 'rule': rule, 'x': x}) %}{% endfor %}{% endfor %}
+{% if exc %}
+<section class="card" aria-labelledby="exceptions">
+  <h2 id="exceptions">Approved exceptions</h2>
+  <p class="lead">Deviations reviewed and recorded in Git. They are excluded from the scan while valid and flagged for review once they expire.</p>
+  {% set gen = data.generated_utc | to_datetime('%Y-%m-%dT%H:%M:%SZ') %}
+  <table><thead><tr><th>Control</th><th>Status</th><th>Expires</th><th>Approval</th><th>Allowed deviation and reason</th></tr></thead><tbody>
+  {% for e in exc | sort(attribute='rule') %}{% set days = ((e.x.expires ~ ' 23:59:59') | to_datetime - gen).days %}
+  <tr><td>{{ e.rule }}<span class="rid">{{ e.x.id }}{% if hosts | length > 1 %} &middot; {{ e.host }}{% endif %}</span></td>
+      <td><span class="state"><span class="badge {{ 'b-approved_exception' if e.x.active else 'b-exception_review_required' }}" aria-hidden="true">{{ icon['approved_exception'] if e.x.active else icon['exception_review_required'] }}</span>{{ 'Active' if e.x.active else 'Needs review (' ~ e.x.status ~ ')' }}</span></td>
+      <td class="nowrap">{{ e.x.expires }}<span class="rid">{{ ('in ' ~ days ~ ' days') if days >= 0 else ('expired ' ~ (0 - days) ~ ' days ago') }}</span></td>
+      <td>{{ e.x.ticket | e }}<span class="rid">{{ e.x.approved_by | e }}</span></td>
+      <td>{{ e.x.allowed_deviation | e }}<span class="note" style="display:block">{{ e.x.reason | e }}</span></td></tr>
+  {% endfor %}</tbody></table>
+</section>
 {% endif %}
 
-{% set plan = data.plan[host] | default({}) %}
-{% if plan %}
-<h3>Remediation scope</h3>
-<p>job_tags: <code>{{ plan.job_tags | join(',') or '(none)' }}</code><br>
-skip_tags: <code>{{ plan.skip_tags | join(',') }}</code><br>
-Reboot required: {{ plan.reboot_required }}</p>
-{% if plan.dropped %}<p class="muted">Not remediated: {% for r, why in plan.dropped | dictsort %}<code>{{ r }}</code> ({{ why }}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+<section class="card" aria-labelledby="servers">
+  <h2 id="servers">Servers</h2>
+  <table><thead><tr><th>Server</th>{% if two_scans %}<th class="num">First scan</th>{% endif %}<th class="num">{{ 'Last scan' if two_scans else 'Score' }}</th><th class="num">Failing</th><th>Scanned</th><th>Detailed OpenSCAP report</th></tr></thead><tbody>
+  {% for h, info in hosts.items() %}{% set scans = info.evidence | selectattr('evidence') | list %}
+  {% if scans %}{% set a = scans[0].rows | cis_compliance_summary %}{% set z = scans[-1].rows | cis_compliance_summary %}
+  <tr><td><b>{{ h }}</b></td>{% if two_scans %}<td class="num">{{ '%.0f' | format(a.score) if a.score is not none else '–' }}%</td>{% endif %}<td class="num">{{ '%.0f' | format(z.score) if z.score is not none else '–' }}%</td><td class="num">{{ z.counts.fail }}</td>
+      <td>{{ scans[-1].rows[0].scan_end | replace('T', ' ') }}</td>
+      <td>{% for e in info.evidence %}{% set link = e.native_report | default('') | cis_compliance_report_link(cis_report_host, cis_report_directory) %}{% if link %}<a href="{{ link }}">{{ e.phase | capitalize }} scan</a>{% else %}<span class="note">{{ e.phase | capitalize }}: not published</span>{% endif %}{% if not loop.last %} &middot; {% endif %}{% endfor %}</td></tr>
+  {% else %}
+  <tr><td><b>{{ h }}</b></td>{% if two_scans %}<td class="num">–</td>{% endif %}<td class="num">–</td><td class="num">–</td><td colspan="2"><span class="state"><span class="badge b-unknown" aria-hidden="true">?</span>No scan results; not counted as compliant</span></td></tr>
+  {% endif %}{% endfor %}</tbody></table>
+  <p class="note">The OpenSCAP report is the scanner's own technical evidence. It lists evaluated controls only, so a control excluded by an approved exception appears in this report but not in that one.</p>
+</section>
+
+<section class="card">
+  <details>
+    <summary>All controls ({{ fleet_last | length }})</summary>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0 12px">
+      <input type="search" id="q" placeholder="Search controls" aria-label="Search controls">
+      <div class="chips" role="group" aria-label="Filter by result">
+        <button type="button" class="chip" data-f="all" aria-pressed="true">All</button>
+        {% for s in order if now_sum.counts[s] > 0 %}<button type="button" class="chip" data-f="{{ s }}" aria-pressed="false">{{ label[s] }} ({{ now_sum.counts[s] }})</button>{% endfor %}
+      </div>
+    </div>
+    <table id="rules"><thead><tr><th>Control</th>{% if hosts | length > 1 %}<th>Server</th>{% endif %}<th>Severity</th><th>CIS</th>{% if two_scans %}<th>First scan</th>{% endif %}<th>{{ 'Last scan' if two_scans else 'Result' }}</th></tr></thead><tbody>
+    {% set before_state = {} %}{% for r in fleet_first %}{% set _ = before_state.update({r.host ~ '|' ~ r.rule_id: r.state}) %}{% endfor %}
+    {% for r in fleet_last | sort(attribute='rule_id') %}
+    <tr data-s="{{ r.state }}"><td>{{ r.title | e }}<span class="rid">{{ r.rule_id }}{% if r.exception_id %} &middot; exception {{ r.exception_id }}{% endif %}</span></td>
+      {% if hosts | length > 1 %}<td>{{ r.host }}</td>{% endif %}
+      <td><span class="sev sev-{{ r.severity }}">{{ sev_label.get(r.severity, 'Unrated') }}</span></td>
+      <td>{{ r.cis_ids[:1] | join }}</td>
+      {% if two_scans %}{% set b = before_state.get(r.host ~ '|' ~ r.rule_id, 'unknown') %}<td><span class="state"><span class="badge b-{{ b }}" aria-hidden="true">{{ icon[b] }}</span>{{ label[b] }}</span></td>{% endif %}
+      <td><span class="state"><span class="badge b-{{ r.state }}" aria-hidden="true">{{ icon[r.state] }}</span>{{ label[r.state] }}</span></td></tr>
+    {% endfor %}</tbody></table>
+  </details>
+</section>
 {% endif %}
 
-{% set last = ev[-1] if ev[-1].evidence else (ev | selectattr('evidence') | list)[-1] %}
-{% set before = dict(ev[0].rows | map(attribute='rule_id') | zip(ev[0].rows | map(attribute='state'))) %}
-{% set changed = [] %}
-{% if ev | length > 1 %}{% for r in last.rows %}{% if before.get(r.rule_id) != r.state %}{% set _ = changed.append(r.rule_id) %}{% endif %}{% endfor %}{% endif %}
-{% if ev | length > 1 %}
-<h3>Changed between first and last scan ({{ changed | length }})</h3>
-{% if changed %}<p>{% for r in changed %}<code>{{ r }}</code>: <span class="st st-{{ before.get(r, 'unknown') }}">{{ before.get(r, 'missing') }}</span> &rarr; <span class="st st-{{ (last.rows | selectattr('rule_id', 'equalto', r) | first).state }}">{{ (last.rows | selectattr('rule_id', 'equalto', r) | first).state }}</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% else %}<p class="muted">No rule changed state.</p>{% endif %}
-{% endif %}
+<section class="card">
+  <details>
+    <summary>Technical details</summary>
+    <dl class="tech">
+      <dt>Profile</dt><dd>{{ data.profile }}{% for h, info in hosts.items() %}{% for e in info.evidence if e.evidence %} &middot; {{ h }} {{ e.phase }}: {{ e.rows[0].evaluated_profile_id }}{% endfor %}{% endfor %}</dd>
+      <dt>SCAP Security Guide version</dt><dd>{{ versions | unique | join(', ') or 'n/a' }}</dd>
+      <dt>Assessment jobs (Automation Controller)</dt><dd>{% for a in data.assessments %}{{ a.phase }}: {{ a.job_id }}{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+      <dt>Remediation jobs</dt><dd>{% for h, j in data.remediation_jobs.items() %}{{ h }}: {{ j }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}</dd>
+      <dt>Scan times</dt><dd>{% for h, info in hosts.items() %}{% for e in info.evidence if e.evidence %}{{ h }} {{ e.phase }}: {{ e.rows[0].scan_start }} &ndash; {{ e.rows[0].scan_end }}; {% endfor %}{% endfor %}</dd>
+      <dt>Report run</dt><dd>{{ data.run_id }} (machine-readable copy: the .json file next to this report)</dd>
+    </dl>
+    <p class="note">Result definitions: {% for s in order %}<b>{{ label[s] }}</b> &mdash; {{ explain[s] }} {% endfor %}</p>
+  </details>
+</section>
 
-<details{{ ' open' if ev | length == 1 else '' }}>
-<summary>All {{ last.rows | length }} rules</summary>
-<div class="scroll"><table>
-  <tr><th>Rule ID</th><th>Title</th><th>Severity</th><th>CIS</th>{% if ev | length > 1 %}<th>Before</th>{% endif %}<th>{{ 'After' if ev | length > 1 else 'State' }}</th><th>Scanner</th><th>Exception</th></tr>
-  {% for r in last.rows | sort(attribute='rule_id') %}
-  <tr><td><code>{{ r.rule_id }}</code></td><td>{{ r.title | e }}</td><td>{{ r.severity }}</td><td>{{ r.cis_ids | join(', ') }}</td>
-      {% if ev | length > 1 %}<td class="st st-{{ before.get(r.rule_id, 'unknown') }}">{{ before.get(r.rule_id, 'missing') }}</td>{% endif %}
-      <td class="st st-{{ r.state }}">{{ r.state }}</td><td>{{ r.result }}</td>
-      <td>{% if r.exception_id %}{{ r.exception_id }} (expires {{ r.exception_expires }}){% endif %}</td></tr>
-  {% endfor %}
-</table></div>
-</details>
-{% endif %}
-{% endfor %}
+</div>
+<div id="tip" role="tooltip"></div>
+<script>
+(function () {
+  var tip = document.getElementById('tip');
+  document.addEventListener('mousemove', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (!el) { tip.style.display = 'none'; return; }
+    tip.textContent = el.getAttribute('data-tip'); tip.style.display = 'block';
+    var x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + 'px'; tip.style.top = (ev.clientY + 16) + 'px';
+  });
+  var rows = document.querySelectorAll('#rules tbody tr'), q = document.getElementById('q'), state = 'all';
+  function apply() {
+    var term = (q && q.value || '').toLowerCase();
+    rows.forEach(function (r) {
+      var ok = (state === 'all' || r.getAttribute('data-s') === state) && (!term || r.textContent.toLowerCase().indexOf(term) !== -1);
+      r.style.display = ok ? '' : 'none';
+    });
+  }
+  document.querySelectorAll('.chip').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', 'false'); });
+      b.setAttribute('aria-pressed', 'true'); state = b.getAttribute('data-f'); apply();
+    });
+  });
+  if (q) q.addEventListener('input', apply);
+  window.addEventListener('beforeprint', function () { document.querySelectorAll('details').forEach(function (d) { d.open = true; }); });
+})();
+</script>
 </body>
 </html>
