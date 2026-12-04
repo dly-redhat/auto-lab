@@ -1329,3 +1329,11 @@ explicitly (an API launch without them returns 400 even though the survey has de
   call with it -> 401) and `/private/tmp/auto-lab-cis-session` deleted. Still in AAP: the
   launcher token in `Auto Lab | CIS launcher token` (needed for the demo) and the hub
   registry credential.
+
+## 2026-12-04 — CIS use case: `cis-baseline-2026-12` snapshot (user-run, 13:15 EST)
+
+The user took the snapshot after the verified demo runs. Read-only check (`virsh --readonly`
+`snapshot-list`, `domstate`, `snapshot-info`): `cis-baseline-2026-12` created 2026-12-04
+13:15:42 -0500, internal, state running, current; `cis-baseline` unchanged; domain running.
+Guest (read-only ssh): up since 2026-11-24, passwordless sudo works, report viewer active,
+`/etc/issue` has the existing banner text, mode 644. Revert command recorded in the spec.

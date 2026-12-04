@@ -35,7 +35,7 @@ on the M5 host itself.
 | Credentials | Controller tokens live only in "Red Hat Ansible Automation Platform" credentials created with an empty secret; the user pastes the token in the UI. `install.yml` never takes a token as an extra var |
 | Banner | Remediation passes the existing banner text as `cis_banner_text` so the SSG banner rule and the existing banner demo agree |
 | Lockout guard | See [Lockout safety](#lockout-safety) |
-| Snapshot | Keep `cis-baseline` (2026-11-16). The user decided on 2026-12-04 that no further snapshot was needed before the first remediation |
+| Snapshot | Keep `cis-baseline` (2026-11-16). `cis-baseline-2026-12` (2026-12-04 13:15 EST, internal, taken while running) captures the demo-ready state after the verified runs; see [Resetting the demo](#resetting-the-demo) |
 | Controller config | Separate playbook for CIS objects; the existing `configure_controller.yml` is not rerun because its pinned revision differs from the live project |
 
 ## Provenance
@@ -359,6 +359,19 @@ and keep `http://localhost:8080/` open.
 
 Reset between rehearsals: rerun step 3 to break the banner again. The existing banner/SNMP
 demo still passes after step 6, because the CIS remediation writes the same banner text.
+
+## Resetting the demo
+
+`cis-baseline-2026-12` holds `rhel_standard` in its demo-ready state (banner compliant,
+scanner absent, report viewer running). To return to it, on M5 as the user:
+
+```bash
+sudo virsh snapshot-revert aap-demo-rhel-standard cis-baseline-2026-12
+```
+
+The snapshot includes memory, so the guest resumes running. Reverting discards guest
+changes made after 2026-12-04 13:15 EST (including later report folders under
+`/var/tmp/auto-lab-reports`). Between rehearsals, rerunning runbook step 3 is usually enough.
 
 ## Validation
 
