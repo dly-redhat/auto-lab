@@ -2,17 +2,17 @@
 - name: Require a supported profile and a results host
   ansible.builtin.assert:
     that:
-      - cis_profile in cis_compliance_profiles
+      - cis_compliance_profile in cis_compliance_profiles
       - cis_compliance_results_host in hostvars
       - groups[cis_compliance_target_group] | default([]) | length > 0
-    fail_msg: Set cis_profile, cis_compliance_results_host and the target group.
+    fail_msg: Set cis_compliance_profile, cis_compliance_results_host and the target group.
 
 - name: Check the launcher credential
   ansible.builtin.include_tasks: launch_auth.yml
 
 - name: Launch the Layer 1 assessment job template and wait for it
   ansible.controller.job_launch:
-    name: '{{ cis_compliance_profiles[cis_profile].assessment_template }}'
+    name: '{{ cis_compliance_profiles[cis_compliance_profile].assessment_template }}'
     limit: '{{ groups[cis_compliance_target_group] | join(",") }}'
     extra_vars:
       compliance_tailoring: '{{ cis_compliance_tailoring_by_host }}'
@@ -42,7 +42,8 @@
       job: '{{ cis_compliance_assessment_job.id }}'
       counts: >-
         {{ dict(cis_compliance_assessment_hosts | dict2items | map(attribute='key') |
-                zip(cis_compliance_assessment_hosts | dict2items | map(attribute='value.counts'))) }}
+                zip(cis_compliance_assessment_hosts | dict2items |
+                    map(attribute='value.counts'))) }}
 
 - name: Append this assessment to the workflow's assessment history
   ansible.builtin.set_stats:
@@ -50,8 +51,8 @@
       cis_assessments: >-
         {{ cis_assessments | default([]) + [{
              'job_id': cis_compliance_assessment_job.id,
-             'template': cis_compliance_profiles[cis_profile].assessment_template,
-             'profile': cis_profile,
+             'template': cis_compliance_profiles[cis_compliance_profile].assessment_template,
+             'profile': cis_compliance_profile,
              'phase': 'before' if cis_assessments | default([]) | length == 0 else 'after',
              'hosts': cis_compliance_assessment_hosts}] }}
     per_host: false

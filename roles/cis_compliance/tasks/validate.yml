@@ -18,7 +18,7 @@
 
 - name: Select the rule catalog of the requested profile
   ansible.builtin.set_fact:
-    cis_compliance_catalog: '{{ cis_compliance_catalogs[cis_profile] }}'
+    cis_compliance_catalog: '{{ cis_compliance_catalogs[cis_compliance_profile] }}'
 
 - name: Resolve the exceptions for this host
   ansible.builtin.include_tasks: resolve.yml
@@ -27,12 +27,13 @@
   ansible.builtin.set_fact:
     cis_compliance_tailoring: >-
       {{ compliance_exceptions_resolved | cis_compliance_tailoring(
-           inventory_hostname, cis_profile, cis_compliance_profiles[cis_profile]) }}
+           inventory_hostname, cis_compliance_profile,
+           cis_compliance_profiles[cis_compliance_profile]) }}
 
 - name: Show what the scan will exclude and what needs review
   ansible.builtin.debug:
     msg:
-      profile: '{{ cis_profile }} ({{ cis_compliance_catalog | length }} rules)'
+      profile: '{{ cis_compliance_profile }} ({{ cis_compliance_catalog | length }} rules)'
       records_validated: '{{ cis_compliance_checked }}'
       unselected_by_tailoring: >-
         {{ cis_compliance_tailoring.profiles[0].rules | default({}) | list }}
@@ -45,7 +46,7 @@
     data:
       cis_validation:
         '{{ inventory_hostname }}':
-          profile: '{{ cis_profile }}'
+          profile: '{{ cis_compliance_profile }}'
           tailoring: '{{ cis_compliance_tailoring }}'
           exceptions: '{{ cis_compliance_exceptions }}'
     per_host: false

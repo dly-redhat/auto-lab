@@ -6,14 +6,14 @@
   ansible.builtin.set_fact:
     cis_compliance_plan: >-
       {{ cis_compliance_evidence[-1].rows | cis_compliance_remediation_plan(
-           cis_remediation_rules, cis_compliance_lockout_guard) }}
+           cis_compliance_remediation_rules, cis_compliance_lockout_guard) }}
 
 - name: Show the classification and the remediation scope for approval
   ansible.builtin.debug:
     msg:
       evidence: '{{ cis_compliance_evidence[-1].evidence }}'
       states: '{{ cis_compliance_evidence[-1].counts }}'
-      requested: '{{ cis_remediation_rules or "(none)" }}'
+      requested: '{{ cis_compliance_remediation_rules or "(none)" }}'
       job_tags: '{{ cis_compliance_plan.job_tags }}'
       skip_tags: '{{ cis_compliance_plan.skip_tags }}'
       not_remediated: '{{ cis_compliance_plan.dropped }}'

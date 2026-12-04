@@ -85,7 +85,9 @@ def check_records(records, files, rule_catalogs, hosts, groups):
         if scopes == ['host']:
             require(record['host'] in hosts, '%s: host is not in the inventory' % name)
         else:
-            require(record['group'] in groups, '%s: group is not in the inventory' % name)
+            # Ansible never lists "all" in group_names, so such a record would never apply.
+            require(record['group'] in groups and record['group'] != 'all',
+                    '%s: group must be an inventory group other than all' % name)
     return records
 
 

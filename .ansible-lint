@@ -4,3 +4,7 @@ exclude_paths:
   - .codex/
   - .git/
   - artifacts/
+  # These import the SSG playbook, which exists only inside the compliance-cis-rhel9
+  # EE; they are syntax-checked there through Navigator instead.
+  - profiles/*/remediation.yml
+  - profiles/*/collections/ansible_collections/autolab/*/playbooks/remediation.yml

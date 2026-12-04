@@ -1,8 +1,8 @@
 ---
-# Operator inputs (workflow survey). cis_remediation_rules takes rule IDs separated
-# by commas or spaces, or the keyword all_failed.
-cis_profile: cis_server_l2
-cis_remediation_rules: ''
+# Operator inputs (workflow survey). cis_compliance_remediation_rules takes rule IDs
+# separated by commas or spaces, or the keyword all_failed.
+cis_compliance_profile: cis_server_l2
+cis_compliance_remediation_rules: ''
 
 # Layer 1 job templates registered by profiles/<profile>/install.yml.
 cis_compliance_profiles:

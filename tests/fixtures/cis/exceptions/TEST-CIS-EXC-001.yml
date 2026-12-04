@@ -1,0 +1,12 @@
+---
+id: TEST-CIS-EXC-001
+profile: cis_server_l2
+control: partition_for_var
+host: localhost
+status: approved
+kind: waiver
+allowed_deviation: /var stays on the root volume.
+reason: Fixture for an active exception.
+approved_by: test_reviewer
+ticket: TEST-CHG-001
+expires: '2999-12-31'

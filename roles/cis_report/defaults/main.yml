@@ -1,10 +1,13 @@
 ---
 # Hosts that must appear in the report; a host without findings shows NO EVIDENCE.
-cis_report_expected_hosts: '{{ groups[cis_compliance_target_group | default("cis_targets")] | default([]) }}'
+cis_report_expected_hosts: >-
+  {{ groups[cis_compliance_target_group | default('cis_targets')] | default([]) }}
 # Inventory host that stores the report (served by the existing report viewer).
 cis_report_host: ''
 cis_report_directory: /var/tmp/auto-lab-reports
-cis_report_run_id: "{{ awx_workflow_job_id | default(awx_job_id) | default(now(utc=true, fmt='%Y%m%dT%H%M%SZ')) }}"
+cis_report_run_id: >-
+  {{ awx_workflow_job_id | default(awx_job_id) |
+     default(now(utc=true, fmt='%Y%m%dT%H%M%SZ')) }}
 # Name differs per phase so the pre- and post-remediation reports both persist.
 cis_report_name: >-
   cis-report-{{ 'before-after' if cis_assessments | default([]) | length > 1 else 'assessment' }}

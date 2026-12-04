@@ -24,8 +24,7 @@
       schema_version: 1
       run_id: '{{ cis_report_resolved_run_id }}'
       generated_utc: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
-      profile: '{{ cis_profile }}'
-      profile_title: '{{ cis_compliance_profiles[cis_profile].title }}'
+      profile: '{{ cis_compliance_profile | default(cis_assessments[0].profile) }}'
       assessments: '{{ cis_assessments }}'
       remediation_jobs: '{{ cis_remediation | default({}) }}'
       plan: '{{ cis_plan | default({}) }}'

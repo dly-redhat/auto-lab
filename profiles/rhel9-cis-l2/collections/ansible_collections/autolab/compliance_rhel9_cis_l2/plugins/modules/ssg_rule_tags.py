@@ -30,7 +30,7 @@ author: Auto Lab
 
 RETURN = r'''
 rules:
-  description: Remediable rule ID mapped to C({reboot_required: bool}).
+  description: Remediable rule IDs, each mapped to a dict with a boolean reboot_required.
   type: dict
   returned: success
 ssg_version:

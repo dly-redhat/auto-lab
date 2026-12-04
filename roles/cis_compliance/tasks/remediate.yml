@@ -2,7 +2,7 @@
 - name: Require the approved remediation plan
   ansible.builtin.assert:
     that:
-      - cis_profile in cis_compliance_profiles
+      - cis_compliance_profile in cis_compliance_profiles
       - cis_plan is defined
       - cis_plan is mapping
     fail_msg: Run this after the classify node; cis_plan was not passed in.
@@ -24,7 +24,7 @@
 
 - name: Launch the Layer 1 remediation job template per host and wait
   ansible.controller.job_launch:
-    name: '{{ cis_compliance_profiles[cis_profile].remediation_template }}'
+    name: '{{ cis_compliance_profiles[cis_compliance_profile].remediation_template }}'
     limit: '{{ item.key }}'
     tags: '{{ item.value.job_tags | join(",") }}'
     skip_tags: '{{ item.value.skip_tags | join(",") }}'

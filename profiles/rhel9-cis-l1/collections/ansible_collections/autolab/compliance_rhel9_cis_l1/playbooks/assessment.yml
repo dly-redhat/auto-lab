@@ -6,4 +6,4 @@
   gather_facts: true
   become: false
   roles:
-    - role: autolab.compliance_rhel9_cis_l1.assessment
+    - role: autolab.compliance_rhel9_cis_l1.compliance

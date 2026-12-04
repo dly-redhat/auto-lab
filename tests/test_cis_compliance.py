@@ -128,6 +128,9 @@ class CisFilterTests(unittest.TestCase):
                {'host': 'not_in_inventory'}, {'status': 'approved-ish'}, {'kind': 'alternate'},
                {'expires': '2027-02-30'}, {'expires': '2027-6-30'}, {'allowed_deviation': ''},
                {'surprise': 'field'}, {'group': 'cis_targets'})
+        group_all = {k: v for k, v in self.record.items() if k != 'host'}
+        with self.assertRaises(AnsibleFilterError):
+            self.check(dict(group_all, group='all'))
         for change in bad:
             with self.subTest(change=change):
                 with self.assertRaises(AnsibleFilterError):

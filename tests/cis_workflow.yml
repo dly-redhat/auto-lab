@@ -1,0 +1,148 @@
+---
+# End-to-end Layer 2 logic on fixtures, without Controller or a scan:
+# validate -> normalize (Layer 1 module) -> evidence/classify -> report.
+# Run in the supported EE with the profile collections on the collection path:
+#   ansible-navigator run tests/cis_workflow.yml -i tests/inventory.yml \
+#     --senv ANSIBLE_COLLECTIONS_PATH=profiles/rhel9-cis-l2/collections ...
+- name: Exercise the CIS workflow steps on fixture data
+  hosts: localhost
+  gather_facts: false
+  vars:
+    fixtures: '{{ playbook_dir }}/fixtures/cis'
+    cis_compliance_profile: cis_server_l2
+    cis_compliance_target_group: all
+    cis_compliance_exception_dir: '{{ fixtures }}/exceptions'
+    cis_compliance_datastream: '{{ fixtures }}/ssg-fixture-ds.xml'
+    cis_compliance_remediation_rules: banner_etc_issue_cis grub2_audit_argument medium_severity
+  tasks:
+    - name: Create a disposable working directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: cis_workflow_
+      register: cis_test_dir
+
+    - name: Run the workflow steps and check the evidence
+      block:
+        - name: Validate exceptions and build tailoring
+          ansible.builtin.include_role:
+            name: cis_compliance
+            tasks_from: validate
+
+        - name: Check that only the active exception is tailored out
+          ansible.builtin.assert:
+            that:
+              - cis_compliance_checked | int == 2
+              - cis_compliance_tailoring.profiles[0].base_profile_id == 'cis'
+              - cis_compliance_tailoring.profiles[0].rules | list == ['partition_for_var']
+              - cis_compliance_exceptions.grub2_audit_argument.review_required
+
+        - name: Write an "after" scan in which the banner rule passes
+          ansible.builtin.copy:
+            content: >-
+              {{ lookup('ansible.builtin.file', fixtures ~ '/xccdf-results.xml') |
+                 regex_replace('banner_etc_issue_cis"><result>fail',
+                               'banner_etc_issue_cis"><result>pass') }}
+            dest: '{{ cis_test_dir.path }}/after-xccdf.xml'
+            mode: '0600'
+
+        - name: Normalize both scans with the Layer 1 module
+          autolab.compliance_rhel9_cis_l2.normalize_xccdf:
+            src: '{{ item.src }}'
+            dest: '{{ cis_test_dir.path }}/{{ item.name }}.ndjson'
+            host: localhost
+            datastream: '{{ fixtures }}/ssg-fixture-ds.xml'
+            profile_id: xccdf_org.ssgproject.content_profile_cis
+            remediation_playbook: '{{ fixtures }}/rhel9-playbook-fixture.yml'
+            batch_size: 2
+          loop:
+            - {name: before, src: '{{ fixtures }}/xccdf-results.xml'}
+            - {name: after, src: '{{ cis_test_dir.path }}/after-xccdf.xml'}
+          register: cis_test_normalized
+
+        - name: Check normalization counts, including the rule missing from the scan
+          ansible.builtin.assert:
+            that:
+              - cis_test_normalized.results[0].rule_count == 4
+              - >-
+                cis_test_normalized.results[0].counts ==
+                {'notselected': 1, 'fail': 1, 'pass': 1, 'missing': 1}
+              - cis_test_normalized.results[0].ssg_version == '0.1.82'
+
+        - name: Provide a two-scan history with a missing host
+          ansible.builtin.set_fact:
+            cis_assessments:
+              - job_id: 101
+                phase: before
+                profile: cis_server_l2
+                hosts:
+                  localhost: {published: 'localhost:{{ cis_test_dir.path }}/before.ndjson'}
+              - job_id: 103
+                phase: after
+                profile: cis_server_l2
+                hosts:
+                  localhost: {published: 'localhost:{{ cis_test_dir.path }}/after.ndjson'}
+
+        - name: Classify the latest scan and plan remediation
+          ansible.builtin.include_role:
+            name: cis_compliance
+            tasks_from: classify
+
+        - name: Check states and remediation scope
+          ansible.builtin.assert:
+            that:
+              - cis_compliance_evidence | length == 2
+              - cis_compliance_evidence[0].counts.fail == 1
+              - cis_compliance_evidence[0].counts.approved_exception == 1
+              - cis_compliance_evidence[0].counts.exception_review_required == 1
+              - cis_compliance_evidence[0].counts.unknown == 1
+              - cis_compliance_evidence[1].counts.pass == 1
+              # banner passes in the latest scan; grub2 is under an (expired) exception.
+              - cis_compliance_plan.job_tags == []
+              - "'partition_for_var' in cis_compliance_plan.skip_tags"
+              - "'grub2_audit_argument' in cis_compliance_plan.skip_tags"
+              - "'sudo_remove_nopasswd' in cis_compliance_plan.skip_tags"
+              - cis_compliance_plan.dropped | length == 3
+
+        - name: Pass the plan as the workflow artifact would
+          ansible.builtin.set_fact:
+            cis_plan:
+              localhost: '{{ cis_compliance_plan }}'
+
+        - name: Render the before/after report with a host that has no evidence
+          ansible.builtin.include_role:
+            name: cis_report
+          vars:
+            cis_report_host: localhost
+            cis_report_directory: '{{ cis_test_dir.path }}/reports'
+            cis_report_run_id: test_run
+            cis_report_expected_hosts: [localhost, fixture_missing]
+
+        - name: Read the rendered report
+          ansible.builtin.slurp:
+            src: '{{ cis_test_dir.path }}/reports/test_run/cis-report-before-after.html'
+          register: cis_test_html
+
+        - name: Check that the report shows every state, the change and missing evidence
+          ansible.builtin.assert:
+            that:
+              - "'NO EVIDENCE' in cis_test_report"
+              - "'fixture_missing' in cis_test_report"
+              - "'TEST-CIS-EXC-001' in cis_test_report"
+              - "'exception_review_required' in cis_test_report"
+              - "'Changed between first and last scan (1)' in cis_test_report"
+              - "'SSG version</span>0.1.82' in cis_test_report"
+          vars:
+            cis_test_report: '{{ cis_test_html.content | b64decode }}'
+
+        - name: Keep a copy of the rendered report when requested
+          ansible.builtin.copy:
+            src: '{{ cis_test_dir.path }}/reports/test_run/cis-report-before-after.html'
+            dest: '{{ cis_test_keep_dir }}/cis-report-before-after.html'
+            mode: '0600'
+          when: cis_test_keep_dir is defined
+
+      always:
+        - name: Remove the working directory
+          ansible.builtin.file:
+            path: '{{ cis_test_dir.path }}'
+            state: absent

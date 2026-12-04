@@ -11,6 +11,7 @@ description: >-
   solution guide design.
 license:
   - GPL-3.0-or-later
-tags: [compliance, cis, openscap, rhel]
+tags: [security, linux, compliance, cis, openscap]
 dependencies: {}
+repository: https://github.com/dly-redhat/auto-lab
 build_ignore: []

@@ -40,4 +40,5 @@
       tags: [always]
 
 - name: Apply the SCAP Security Guide CIS Level 2 Server remediation
-  ansible.builtin.import_playbook: /usr/share/scap-security-guide/ansible/rhel9-playbook-cis.yml
+  ansible.builtin.import_playbook: >-
+    /usr/share/scap-security-guide/ansible/rhel9-playbook-cis.yml

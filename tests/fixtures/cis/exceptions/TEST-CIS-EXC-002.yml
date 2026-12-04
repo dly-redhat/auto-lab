@@ -1,0 +1,12 @@
+---
+id: TEST-CIS-EXC-002
+profile: cis_server_l2
+control: grub2_audit_argument
+group: ungrouped
+status: approved
+kind: waiver
+allowed_deviation: Audit argument deferred.
+reason: Fixture for an expired exception.
+approved_by: test_reviewer
+ticket: TEST-CHG-002
+expires: '2020-01-01'

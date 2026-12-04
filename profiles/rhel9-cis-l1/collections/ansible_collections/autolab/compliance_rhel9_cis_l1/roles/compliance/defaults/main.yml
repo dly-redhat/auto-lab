@@ -6,16 +6,16 @@ compliance_ssg_playbook: /usr/share/scap-security-guide/ansible/rhel9-playbook-c
 
 # Expected SSG version; the assessment fails if the EE carries different content.
 # Set on the Assessment job template by install.yml. Empty disables the check.
-ssg_version: ''
+ssg_version: ''  # noqa: var-naming[no-role-prefix]
 
 # SSG datastream inside the EE and its copy on the target.
 compliance_ssg_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
-ssg_datastream_target_path: /tmp/ssg-rhel9-ds.xml
+ssg_datastream_target_path: /tmp/ssg-rhel9-ds.xml  # noqa: var-naming[no-role-prefix]
 
 # Raw XCCDF results on the target and normalized findings on the execution node.
-target_results_dir: /tmp/compliance-scan
+target_results_dir: /tmp/compliance-scan  # noqa: var-naming[no-role-prefix]
 compliance_results_dir: /tmp/compliance-results
-ndjson_batch_size: 500
+ndjson_batch_size: 500  # noqa: var-naming[no-role-prefix]
 
 # Scanner package installed only when missing and removed again afterwards.
 compliance_scanner_package: openscap-scanner

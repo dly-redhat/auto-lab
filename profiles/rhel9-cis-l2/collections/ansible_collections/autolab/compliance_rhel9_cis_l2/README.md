@@ -17,7 +17,7 @@ Requires the `compliance-cis-rhel9` execution environment, which provides
 | `playbooks/assessment.yml` | Scan with `oscap xccdf eval`, fetch results, normalize to NDJSON |
 | `playbooks/remediation.yml` | Guard job tags, then import the SSG playbook unchanged |
 | `playbooks/normalize.yml` | Standalone normalization of an existing XCCDF results file |
-| `roles/assessment` | Assessment tasks used by the assessment playbook |
+| `roles/compliance` | Assessment tasks used by the assessment playbook |
 | `plugins/modules/normalize_xccdf.py` | XCCDF results to Common Findings Format NDJSON |
 | `plugins/modules/ssg_rule_tags.py` | Profile rule IDs that the SSG playbook can remediate |
 

@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 {# Self-contained report: no external assets, so it renders offline and in tickets. #}
 {% set data = cis_report_data %}
+{% set titled = [] %}{% for h in data.hosts.values() %}{% for e in h.evidence %}{% if e.evidence %}{% set _ = titled.append(e.rows[0].profile_title) %}{% endif %}{% endfor %}{% endfor %}
+{% set profile_title = titled[0] if titled else data.profile %}
 {% set states = ['pass', 'fail', 'approved_exception', 'exception_review_required', 'not_applicable', 'unknown'] %}
 <html lang="en">
 <head>
@@ -37,7 +39,7 @@
 </style>
 </head>
 <body>
-<h1>{{ data.profile_title | e }} compliance report</h1>
+<h1>{{ profile_title | e }}: compliance report</h1>
 <p class="muted">Run {{ data.run_id }} &middot; generated {{ data.generated_utc }} (UTC).
 Every expected host and every rule selected by the profile is listed. A host without
 findings shows NO EVIDENCE and is never counted as passing.</p>
