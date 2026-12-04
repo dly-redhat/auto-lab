@@ -1244,3 +1244,20 @@ with that assessment. On the guest: `/var/tmp/auto-lab-reports/mac-preview/` hol
 `cis-report-assessment.{html,json}`; the viewer returned HTTP 200 for both reports and for
 the existing `133/` and `181/` folders; our report links
 `../cis-scans/mac-preview/rhel_standard-report.html`. Preview files left in place for review.
+
+## 2026-12-04 — CIS use case: Controller bootstrap stage (~11:10 CST)
+
+Admin session recreated the documented way, outside the repository: private folder
+`/private/tmp/auto-lab-cis-session` (0700) with the lab CA, a Navigator config mounting it
+read-only at `/run/aap-session`, and `create-token.py`. The user ran the script (password
+not echoed, not stored); it created temporary write-scoped gateway token ID 7 and wrote it
+only to `auth.json` (0600). To revoke and delete when the Controller steps finish.
+
+`ANSIBLE_NAVIGATOR_CONFIG=<session>/navigator.json ansible-navigator run
+playbooks/configure_cis_controller.yml -e @/run/aap-session/auth.json -e aap_cis_stage=bootstrap
+-e aap_cis_revision=a3cff58e… -e aap_cis_ee_image=rhel-m5.lan/compliance-cis-rhel9@sha256:db46eb59…`
+-> ok=12 changed=10 failed=0. Read back through the API: project 27 `Auto Lab | CIS
+Compliance` successful at `a3cff58`; inventory 4 `Auto Lab | CIS targets` (2 hosts; groups
+cis_targets, database_servers, demo_targets, rhel); EE 7 (pull missing, registry credential 10);
+credentials 9 (lab CA), 10 (hub registry), 11 (installer token), 12 (launcher token), the last
+three with empty secrets; temporary install job templates 29 (L1) and 30 (L2).
