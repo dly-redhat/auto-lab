@@ -212,24 +212,24 @@
 - name: Report the assessment summary to Controller and later workflow nodes
   ansible.builtin.set_stats:
     data:
-      compliance_assessment:
-        '{{ inventory_hostname }}':
-          profile: '{{ compliance_profile }}'
-          profile_id: '{{ compliance_profile_xccdf_id }}'
-          evaluated_profile_id: '{{ compliance_scan_profile }}'
-          ssg_version: '{{ compliance_normalized.ssg_version }}'
-          rule_count: '{{ compliance_normalized.rule_count }}'
-          counts: '{{ compliance_normalized.counts }}'
-          run_id: '{{ compliance_resolved_run_id }}'
-          findings: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
-          native_report: '{{ compliance_results_dir }}/{{ inventory_hostname }}-report.html'
-          published: >-
-            {{ (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
-                compliance_resolved_run_id ~ '/' ~ inventory_hostname ~ '-findings.ndjson')
-               if compliance_publish_host | length > 0 else '' }}
-          published_native_report: >-
-            {{ (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
-                compliance_resolved_run_id ~ '/' ~ inventory_hostname ~ '-report.html')
-               if compliance_publish_host | length > 0 else '' }}
+      # set_stats does not template mapping keys; build the per-host mapping as a value.
+      compliance_assessment: >-
+        {{ {inventory_hostname: {
+              'profile': compliance_profile,
+              'profile_id': compliance_profile_xccdf_id,
+              'evaluated_profile_id': compliance_scan_profile,
+              'ssg_version': compliance_normalized.ssg_version,
+              'rule_count': compliance_normalized.rule_count,
+              'counts': compliance_normalized.counts,
+              'run_id': compliance_resolved_run_id,
+              'findings': compliance_results_dir ~ '/' ~ inventory_hostname ~ '-findings.ndjson',
+              'native_report': compliance_results_dir ~ '/' ~ inventory_hostname ~ '-report.html',
+              'published': (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
+                            compliance_resolved_run_id ~ '/' ~ inventory_hostname ~
+                            '-findings.ndjson') if compliance_publish_host | length > 0 else '',
+              'published_native_report': (compliance_publish_host ~ ':' ~
+                            compliance_publish_dir ~ '/' ~ compliance_resolved_run_id ~ '/' ~
+                            inventory_hostname ~ '-report.html')
+                            if compliance_publish_host | length > 0 else ''}} }}
     per_host: false
     aggregate: true

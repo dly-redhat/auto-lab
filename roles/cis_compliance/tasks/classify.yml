@@ -22,7 +22,7 @@
 - name: Pass the remediation plan to later workflow nodes
   ansible.builtin.set_stats:
     data:
-      cis_plan:
-        '{{ inventory_hostname }}': '{{ cis_compliance_plan }}'
+      # set_stats does not template mapping keys; build the per-host mapping as a value.
+      cis_plan: '{{ {inventory_hostname: cis_compliance_plan} }}'
     per_host: false
     aggregate: true

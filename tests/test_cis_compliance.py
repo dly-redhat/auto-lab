@@ -220,5 +220,35 @@ class CisFilterTests(unittest.TestCase):
         self.assertTrue(summary['partition_for_var']['review_required'])
 
 
+
+class SetStatsKeyTests(unittest.TestCase):
+    """set_stats does not template mapping keys; a '{{ }}' key reaches artifacts verbatim."""
+
+    def test_no_templated_keys_in_set_stats_data(self):
+        import yaml
+        offenders = []
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                stats = node.get('ansible.builtin.set_stats') or node.get('set_stats')
+                if isinstance(stats, dict):
+                    def keys(data):
+                        if isinstance(data, dict):
+                            for key, value in data.items():
+                                if '{{' in str(key):
+                                    offenders.append('%s: %s' % (path, key))
+                                keys(value)
+                    keys(stats.get('data'))
+                for value in node.values():
+                    walk(value, path)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value, path)
+
+        for base in ('roles', 'profiles', 'playbooks'):
+            for path in sorted((ROOT / base).rglob('*.yml')):
+                walk(yaml.safe_load(path.read_text()), path.relative_to(ROOT))
+        self.assertEqual(offenders, [])
+
 if __name__ == '__main__':
     unittest.main()

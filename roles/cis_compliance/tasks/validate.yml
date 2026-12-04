@@ -44,10 +44,10 @@
 - name: Pass the tailoring and exception summary to later workflow nodes
   ansible.builtin.set_stats:
     data:
-      cis_validation:
-        '{{ inventory_hostname }}':
-          profile: '{{ cis_compliance_profile }}'
-          tailoring: '{{ cis_compliance_tailoring }}'
-          exceptions: '{{ cis_compliance_exceptions }}'
+      # set_stats does not template mapping keys; build the per-host mapping as a value.
+      cis_validation: >-
+        {{ {inventory_hostname: {'profile': cis_compliance_profile,
+                                 'tailoring': cis_compliance_tailoring,
+                                 'exceptions': cis_compliance_exceptions}} }}
     per_host: false
     aggregate: true
