@@ -234,7 +234,20 @@ recover only through the `cis-baseline-2026-12` snapshot under the user's contro
 
 ## Measurements
 
-Scan memory on `rhel_standard` for L1 and L2: pending live runs.
+Measured 2026-12-04 on `rhel_standard` (2 vCPU, 4 GiB, 3.6 GiB visible), scans run from
+the Mac through Navigator with `compliance-cis-rhel9:0.1.82-1`. Memory was sampled every
+2 seconds over SSH, so peaks are approximate.
+
+| Profile | Rules | Result counts | `oscap` time | Peak `oscap` RSS | Lowest MemAvailable |
+| --- | --- | --- | --- | --- | --- |
+| L1 Server | 295 | pass 150, fail 110, not applicable 35 | ~8 s | ~403 MiB | ~2.7 GiB (from ~3.1) |
+| L2 Server, tailored (`CIS-EXC-001`) | 401 | fail 194, pass 170, not applicable 36, not selected 1 | ~10 s | ~375 MiB | ~2.7 GiB (from ~3.1) |
+
+In L2, 184 of the failing rules have an SSG Ansible task and 64 are tagged
+`reboot_required`. `sudo_remove_nopasswd` fails on this guest, so without the lockout
+guard a broad remediation would remove AAP's passwordless sudo. A whole assessment job
+takes about 1 minute 15 seconds from the Mac, mostly copying the 28 MB datastream and
+installing and removing the scanner.
 
 ## Deployment
 
