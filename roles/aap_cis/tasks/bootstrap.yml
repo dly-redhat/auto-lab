@@ -1,0 +1,143 @@
+---
+- name: Define a credential type that trusts the lab CA inside job containers
+  ansible.controller.credential_type:
+    name: '{{ aap_cis_ca_credential_type }}'
+    description: Public lab CA certificate for HTTPS calls to the AAP API from jobs.
+    kind: cloud
+    inputs:
+      fields:
+        - id: ca_cert
+          label: CA certificate (PEM, public)
+          type: string
+          multiline: true
+      required: [ca_cert]
+    injectors:
+      file:
+        template: "{{ '{{ ca_cert }}' }}"
+      env:
+        SSL_CERT_FILE: "{{ '{{ tower.filename }}' }}"
+        REQUESTS_CA_BUNDLE: "{{ '{{ tower.filename }}' }}"
+    state: present
+
+- name: Store the public lab CA certificate
+  ansible.controller.credential:
+    name: '{{ aap_cis_ca_credential }}'
+    organization: '{{ aap_demo_organization }}'
+    credential_type: '{{ aap_cis_ca_credential_type }}'
+    inputs:
+      ca_cert: '{{ lookup("ansible.builtin.file", aap_demo_ca_file) }}'
+    state: present
+
+# Secrets stay empty here; the user enters them in the Controller UI.
+- name: Create the private hub registry credential without a password
+  ansible.controller.credential:
+    name: '{{ aap_cis_hub_credential }}'
+    organization: '{{ aap_demo_organization }}'
+    credential_type: Container Registry
+    inputs:
+      host: '{{ aap_cis_hub_host }}'
+      verify_ssl: true
+    update_secrets: false
+    state: present
+
+- name: Create the AAP API credentials with empty tokens
+  ansible.controller.credential:
+    name: '{{ item.name }}'
+    description: '{{ item.description }}'
+    organization: '{{ aap_demo_organization }}'
+    credential_type: Red Hat Ansible Automation Platform
+    inputs:
+      host: '{{ aap_demo_url }}'
+      verify_ssl: true
+    update_secrets: false
+    state: present
+  loop:
+    - name: '{{ aap_cis_installer_credential }}'
+      description: Admin token for the temporary install.yml job templates only.
+    - name: '{{ aap_cis_launcher_credential }}'
+      description: >-
+        Token of {{ aap_cis_launcher_user }}, which may only launch the Layer 1 job templates.
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Register the compliance execution environment pinned by digest
+  ansible.controller.execution_environment:
+    name: '{{ aap_cis_ee_name }}'
+    organization: '{{ aap_demo_organization }}'
+    image: '{{ aap_cis_ee_image }}'
+    credential: '{{ aap_cis_hub_credential }}'
+    pull: missing
+    description: compliance-cis-rhel9 (SSG {{ aap_cis_ssg_version }}), built externally
+    state: present
+
+- name: Configure the CIS Git project at the reviewed commit
+  ansible.controller.project:
+    name: '{{ aap_cis_project }}'
+    organization: '{{ aap_demo_organization }}'
+    scm_type: git
+    scm_url: '{{ aap_demo_repository }}'
+    scm_branch: '{{ aap_cis_revision }}'
+    scm_clean: true
+    scm_update_on_launch: false
+    allow_override: false
+    default_environment: '{{ aap_demo_ee_name }}'
+    update_project: true
+    wait: true
+    timeout: 300
+    state: present
+
+- name: Create the CIS inventory
+  ansible.controller.inventory:
+    name: '{{ aap_cis_inventory }}'
+    organization: '{{ aap_demo_organization }}'
+    state: present
+
+- name: Import hosts and groups from the CIS project
+  ansible.controller.inventory_source:
+    name: '{{ aap_cis_inventory_source }}'
+    inventory: '{{ aap_cis_inventory }}'
+    organization: '{{ aap_demo_organization }}'
+    source: scm
+    source_project: '{{ aap_cis_project }}'
+    source_path: inventories/lab/hosts.yml
+    execution_environment: '{{ aap_demo_ee_name }}'
+    overwrite: true
+    overwrite_vars: true
+    update_on_launch: false
+    state: present
+
+- name: Synchronize the CIS inventory
+  ansible.controller.inventory_source_update:
+    name: '{{ aap_cis_inventory_source }}'
+    inventory: '{{ aap_cis_inventory }}'
+    organization: '{{ aap_demo_organization }}'
+    wait: true
+    timeout: 300
+
+- name: Manage the temporary install.yml job templates
+  ansible.controller.job_template:
+    name: Auto Lab | {{ item.label }} install (temporary)
+    description: Runs {{ item.directory }}/install.yml once; delete afterwards.
+    organization: '{{ aap_demo_organization }}'
+    project: '{{ aap_cis_project }}'
+    inventory: '{{ aap_cis_inventory }}'
+    playbook: '{{ item.directory }}/install.yml'
+    execution_environment: '{{ aap_demo_ee_name }}'
+    credentials: ['{{ aap_cis_installer_credential }}', '{{ aap_cis_ca_credential }}']
+    job_type: run
+    limit: ''
+    extra_vars:
+      compliance_install_organization: '{{ aap_demo_organization }}'
+      compliance_install_project: '{{ aap_cis_project }}'
+      compliance_install_inventory: '{{ aap_cis_inventory }}'
+      compliance_install_credentials:
+        - '{{ aap_demo_machine_credential }}'
+        - '{{ aap_demo_trust_credential }}'
+      compliance_install_execution_environment: '{{ aap_cis_ee_name }}'
+      compliance_install_ssg_version: '{{ aap_cis_ssg_version }}'
+      compliance_install_limit: cis_targets
+    ask_variables_on_launch: false
+    state: '{{ aap_cis_install_templates_state }}'
+  loop: '{{ aap_cis_profiles }}'
+  loop_control:
+    label: '{{ item.label }}'

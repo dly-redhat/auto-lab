@@ -1,0 +1,22 @@
+---
+- name: Require a reviewed revision, a pinned EE image and private API authentication
+  ansible.builtin.assert:
+    that:
+      - aap_cis_stage in ['bootstrap', 'workflow']
+      - aap_cis_revision is match('^[a-f0-9]{40}$')
+      - aap_cis_ee_image is match('^[a-z0-9.-]+/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$')
+      - aap_demo_url.startswith('https://')
+      - aap_demo_token | length > 0
+      - aap_cis_install_templates_state in ['present', 'absent']
+    fail_msg: >-
+      Supply aap_cis_revision (a pushed commit), aap_cis_ee_image pinned by digest,
+      and the private session token.
+  no_log: true
+
+- name: Configure bootstrap objects
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: aap_cis_stage == 'bootstrap'
+
+- name: Configure the Layer 2 workflow
+  ansible.builtin.include_tasks: workflow.yml
+  when: aap_cis_stage == 'workflow'

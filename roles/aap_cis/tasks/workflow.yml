@@ -1,0 +1,153 @@
+---
+- name: Find the Layer 1 job templates created by install.yml
+  ansible.builtin.set_fact:
+    aap_cis_layer1_templates: >-
+      {{ query('ansible.controller.controller_api', 'job_templates',
+               query_params={'name__startswith': 'CIS L'}, return_all=true) |
+         selectattr('name', 'in', aap_cis_layer1_names) | list }}
+  vars:
+    aap_cis_layer1_names: >-
+      {{ aap_cis_profiles | map(attribute='label') | product([' | Assessment', ' | Remediation']) |
+         map('join') | list }}
+
+- name: Require all four Layer 1 job templates
+  ansible.builtin.assert:
+    that:
+      - aap_cis_layer1_templates | length == 4
+    fail_msg: Run the temporary install.yml job templates (bootstrap stage) first.
+
+# No password is set here; an administrator sets it in the UI so the user can sign
+# in once and create its token. The account receives no other permissions.
+- name: Create the dedicated launcher user
+  ansible.platform.user:
+    aap_hostname: '{{ aap_demo_url }}'
+    aap_token: '{{ aap_demo_token }}'
+    aap_validate_certs: true
+    username: '{{ aap_cis_launcher_user }}'
+    first_name: CIS workflow
+    last_name: launcher
+    is_superuser: false
+    state: present
+  no_log: true
+
+- name: Allow the launcher to execute only the Layer 1 job templates
+  ansible.controller.role_user_assignment:
+    user: '{{ aap_cis_launcher_user }}'
+    role_definition: JobTemplate Execute
+    object_id: '{{ item.id }}'
+    state: present
+  loop: '{{ aap_cis_layer1_templates }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Create the Layer 2 job templates
+  ansible.controller.job_template:
+    name: '{{ item.name }}'
+    organization: '{{ aap_demo_organization }}'
+    project: '{{ aap_cis_project }}'
+    inventory: '{{ aap_cis_inventory }}'
+    playbook: '{{ item.playbook }}'
+    execution_environment: '{{ aap_cis_ee_name if item.ee == "cis" else aap_demo_ee_name }}'
+    credentials: >-
+      {{ {'none': [],
+          'machine': [aap_demo_machine_credential, aap_demo_trust_credential],
+          'api': [aap_cis_launcher_credential, aap_cis_ca_credential]}[item.creds] }}
+    job_type: run
+    # Plays select cis_targets or the implicit localhost themselves.
+    limit: ''
+    forks: 3
+    timeout: 3900
+    allow_simultaneous: false
+    become_enabled: false
+    ask_variables_on_launch: false
+    ask_limit_on_launch: false
+    ask_inventory_on_launch: false
+    ask_credential_on_launch: false
+    extra_vars: '{{ item.extra_vars | default({}) }}'
+    state: present
+  loop: '{{ aap_cis_jobs }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Create the CIS workflow with its survey
+  ansible.controller.workflow_job_template:
+    name: '{{ aap_cis_workflow }}'
+    description: >-
+      Validate exceptions, assess, classify, report, approve, remediate selected rules,
+      reboot if needed, rescan and report before/after.
+    organization: '{{ aap_demo_organization }}'
+    inventory: '{{ aap_cis_inventory }}'
+    allow_simultaneous: false
+    ask_variables_on_launch: false
+    ask_inventory_on_launch: false
+    ask_limit_on_launch: false
+    survey_enabled: true
+    survey_spec: '{{ aap_cis_survey }}'
+    state: present
+  register: aap_cis_workflow_result
+
+# Controller collection 4.8.6 mishandles node associations on approval nodes when
+# both are supplied together; create the approval template first (as in aap_demo).
+- name: Configure the approval node without associations
+  ansible.controller.workflow_job_template_node:
+    identifier: approval
+    workflow_job_template: '{{ aap_cis_workflow }}'
+    organization: '{{ aap_demo_organization }}'
+    approval_node:
+      name: Approve CIS remediation
+      description: >-
+        Review the pre-remediation report and the job_tags/skip_tags in the classify job.
+        Approves this execution only; exceptions change only through Git review.
+      timeout: '{{ aap_cis_approval_timeout }}'
+    state: present
+
+- name: Build the workflow from the final report back to validation
+  ansible.controller.workflow_job_template_node:
+    identifier: '{{ item.identifier }}'
+    workflow_job_template: '{{ aap_cis_workflow }}'
+    organization: '{{ aap_demo_organization }}'
+    unified_job_template: '{{ item.job | default(omit) }}'
+    success_nodes: '{{ item.success | default([]) }}'
+    failure_nodes: []
+    always_nodes: []
+    state: present
+  loop:
+    - {identifier: report_after, job: Auto Lab | CIS report}
+    - {identifier: rescan, job: Auto Lab | CIS assess, success: [report_after]}
+    - {identifier: reboot, job: Auto Lab | CIS reboot if needed, success: [rescan]}
+    - {identifier: remediate, job: Auto Lab | CIS remediate, success: [reboot]}
+    - {identifier: approval, success: [remediate]}
+    - {identifier: report_before, job: Auto Lab | CIS report, success: [approval]}
+    - {identifier: classify, job: Auto Lab | CIS classify findings, success: [report_before]}
+    - {identifier: assess, job: Auto Lab | CIS assess, success: [classify]}
+    - {identifier: validate, job: Auto Lab | CIS validate exceptions, success: [assess]}
+  loop_control:
+    label: '{{ item.identifier }}'
+
+- name: Allow operators to run the workflow
+  ansible.controller.role_team_assignment:
+    team: '{{ aap_demo_operator_team }}'
+    role_definition: WorkflowJobTemplate Execute
+    object_id: '{{ aap_cis_workflow_result.id }}'
+    state: present
+
+- name: Allow approvers to approve the workflow
+  ansible.controller.role_team_assignment:
+    team: '{{ aap_demo_approver_team }}'
+    role_definition: WorkflowJobTemplate Approve
+    object_id: '{{ aap_cis_workflow_result.id }}'
+    state: present
+
+- name: Prepare a disabled drift-detection schedule on the L2 assessment
+  ansible.controller.schedule:
+    name: Auto Lab | CIS L2 drift scan - disabled
+    description: Raw Layer 1 scan without exceptions; enable for drift detection.
+    unified_job_template: CIS L2 Server | Assessment
+    organization: '{{ aap_demo_organization }}'
+    rrule: '{{ aap_cis_schedule_rule }}'
+    limit: cis_targets
+    extra_data:
+      compliance_publish_host: rhel_standard
+      compliance_publish_dir: /var/tmp/compliance-results
+    enabled: false
+    state: present

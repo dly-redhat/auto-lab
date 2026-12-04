@@ -1,0 +1,85 @@
+---
+# Bank of Hawaii CIS demo objects. Used with controller/demo.yml by
+# playbooks/configure_cis_controller.yml; existing Auto Lab objects are not changed.
+#
+# Supply at run time (never commit): aap_demo_token in the private session file,
+# aap_cis_revision (reviewed commit pushed by the user) and aap_cis_ee_image (digest).
+aap_cis_project: Auto Lab | CIS Compliance
+aap_cis_inventory: Auto Lab | CIS targets
+aap_cis_inventory_source: Auto Lab | CIS Git inventory
+aap_cis_ee_name: Auto Lab | Compliance CIS RHEL 9
+aap_cis_ee_image: ''
+aap_cis_hub_host: rhel-m5.lan
+aap_cis_hub_credential: Auto Lab | Private hub registry
+aap_cis_ca_credential_type: Auto Lab | Lab CA bundle
+aap_cis_ca_credential: Auto Lab | Lab CA
+aap_cis_installer_credential: Auto Lab | CIS installer token
+aap_cis_launcher_credential: Auto Lab | CIS launcher token
+aap_cis_launcher_user: autolab-cis-launcher
+aap_cis_revision: ''
+aap_cis_ssg_version: '0.1.82'
+# bootstrap: EE, project, inventory, credentials, temporary install job templates.
+# workflow: launcher RBAC, Layer 2 job templates, workflow, schedule (after install.yml ran).
+aap_cis_stage: bootstrap
+# Set to absent after install.yml has run, as the guide recommends.
+aap_cis_install_templates_state: present
+aap_cis_workflow: Auto Lab | CIS compliance
+aap_cis_approval_timeout: 1800
+aap_cis_schedule_rule: DTSTART:20261207T140000Z RRULE:FREQ=DAILY;INTERVAL=1
+aap_cis_profiles:
+  - key: l1
+    label: CIS L1 Server
+    directory: profiles/rhel9-cis-l1
+  - key: l2
+    label: CIS L2 Server
+    directory: profiles/rhel9-cis-l2
+aap_cis_survey:
+  name: CIS compliance
+  description: Choose the profile and the rules an approver may remediate.
+  spec:
+    - question_name: CIS profile
+      question_description: CIS RHEL 9 Level 2 Server (default) or Level 1 Server.
+      variable: cis_compliance_profile
+      type: multiplechoice
+      choices: [cis_server_l2, cis_server_l1]
+      default: cis_server_l2
+      required: true
+    - question_name: Rule IDs to remediate after approval
+      question_description: >-
+        SSG rule IDs from the report, separated by commas or spaces, or all_failed.
+        Only failing rules without an exception are applied; the lockout guard and
+        excepted rules are always skipped.
+      variable: cis_compliance_remediation_rules
+      type: textarea
+      default: banner_etc_issue_cis file_permissions_etc_issue
+      required: false
+      max: 4000
+# Layer 2 job templates. ee: cis (compliance EE) or supported (pinned supported EE).
+# creds: machine (guest SSH + host trust), api (launcher token + lab CA), or none.
+aap_cis_jobs:
+  - name: Auto Lab | CIS validate exceptions
+    playbook: playbooks/cis_validate.yml
+    ee: cis
+    creds: none
+  - name: Auto Lab | CIS assess
+    playbook: playbooks/cis_assess.yml
+    ee: supported
+    creds: api
+  - name: Auto Lab | CIS classify findings
+    playbook: playbooks/cis_classify.yml
+    ee: supported
+    creds: machine
+  - name: Auto Lab | CIS report
+    playbook: playbooks/cis_report.yml
+    ee: supported
+    creds: machine
+  - name: Auto Lab | CIS remediate
+    playbook: playbooks/cis_remediate.yml
+    ee: supported
+    creds: api
+  - name: Auto Lab | CIS reboot if needed
+    playbook: playbooks/cis_reboot.yml
+    ee: supported
+    creds: machine
+    extra_vars:
+      cis_compliance_reboot_allowed: true
