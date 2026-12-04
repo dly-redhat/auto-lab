@@ -1,4 +1,13 @@
 ---
+# This runs on localhost, which does not receive the target group's variables.
+- name: Take the results host from the target group when it is not set directly
+  ansible.builtin.set_fact:
+    cis_compliance_results_host: >-
+      {{ cis_compliance_results_host or
+         hostvars[groups[cis_compliance_target_group][0]].cis_compliance_results_host |
+         default('') }}
+  when: groups[cis_compliance_target_group] | default([]) | length > 0
+
 - name: Require a supported profile and a results host
   ansible.builtin.assert:
     that:

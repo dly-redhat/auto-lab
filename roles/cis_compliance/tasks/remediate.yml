@@ -31,6 +31,8 @@
     extra_vars: '{{ cis_compliance_remediation_vars }}'
     wait: true
     timeout: '{{ cis_compliance_job_timeout }}'
+  vars:
+    cis_compliance_remediation_host: '{{ item.key }}'
   loop: '{{ cis_compliance_to_remediate }}'
   loop_control:
     label: '{{ item.key }}: {{ item.value.job_tags | join(",") }}'

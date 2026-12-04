@@ -40,10 +40,12 @@ cis_compliance_lockout_guard:
   - accounts_password_set_min_life_existing
   - sudo_require_authentication
 
-# Extra vars for the Layer 1 Remediation job template. cis_banner_text keeps the
-# SSG banner rule aligned with the existing banner policy.
+# Extra vars for the Layer 1 Remediation job template, evaluated per remediated host
+# (cis_compliance_remediation_host). cis_banner_text keeps the SSG banner rule aligned
+# with the existing banner policy from that host's inventory.
 cis_compliance_remediation_vars:
-  cis_banner_text: '{{ compliance_banner_baseline_text }}'
+  cis_banner_text: >-
+    {{ hostvars[cis_compliance_remediation_host].compliance_banner_baseline_text }}
 
 cis_compliance_job_timeout: 3600
 # Reboot only with this explicit opt-in (set on the reboot job template).
