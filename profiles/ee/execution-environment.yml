@@ -7,7 +7,8 @@ version: 3
 images:
   base_image:
     # Pinned by digest after inspection; update deliberately and record it.
-    name: registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9:2.16
+    # ee-minimal-rhel9:2.16 (ansible-core 2.16.20, RHEL 9.9), created 2026-11-13.
+    name: registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9@sha256:e5fbdcbf59c6d737139a342a66a5c14302be5ac50a4173d411d71afaf66c1460  # yamllint disable-line rule:line-length
 
 dependencies:
   galaxy: requirements.yml

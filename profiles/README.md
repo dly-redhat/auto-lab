@@ -74,6 +74,13 @@ podman login <private-hub>
 podman push compliance-cis-rhel9:latest <private-hub>/compliance-cis-rhel9:<tag>
 ```
 
+On macOS with a Podman machine, the client's Go TLS stack can reject a lab
+certificate with "x509: certificate is not standards compliant" even when its CA is
+trusted. Keep verification on: install the CA in the machine
+(`/etc/containers/certs.d/<private-hub>/ca.crt`) and run `podman login` and
+`podman push` inside it with `podman machine ssh <machine>`. Images built through
+the Podman client live in the same rootless storage there.
+
 Register it in Controller as an execution environment pinned by digest, with a
 Container Registry credential if the hub requires authentication.
 
