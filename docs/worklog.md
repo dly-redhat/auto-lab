@@ -1217,3 +1217,12 @@ tailoring and raw results under `/tmp/` on the guest; NDJSON copies under
   through Navigator; Layer 1 now removes every package the assessment added. Two further L2
   runs: changed=10 each (scanner install/remove, copies, fetch, normalize, publish), all five
   packages absent afterwards.
+
+## 2026-12-04 — CIS use case: EE pushed to the private hub (~10:50 CST)
+
+Lab CA installed in the Podman machine at `/etc/containers/certs.d/rhel-m5.lan/ca.crt`
+(TLS verified: `curl --cacert … https://rhel-m5.lan/v2/` -> 401, verify result 0). The user
+logged in to `rhel-m5.lan` inside the machine. Inside `auto-lab-validation`:
+`podman tag` and `podman push --digestfile` -> `rhel-m5.lan/compliance-cis-rhel9:0.1.82-1`,
+manifest `sha256:db46eb599864dc3678f9935f69ab7a4c52959919c79616d6bb11d384689e6c46`
+(confirmed with `skopeo inspect --raw`). This adds content to the M5 private hub only.

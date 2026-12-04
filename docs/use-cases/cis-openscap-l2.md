@@ -50,8 +50,8 @@ Recorded 2026-12-04.
 | OpenSCAP | `openscap-scanner-1.3.16-1.el9`, `openscap-utils-1.3.16-1.el9` (CentOS Stream 9) |
 | `ansible.posix` | 2.2.0, Red Hat certified (Automation Hub) |
 | `community.general` | 11.4.10 (Ansible Galaxy); see [Dependencies](#dependencies) |
-| EE base image | `registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9` — digest recorded at build |
-| EE image | `compliance-cis-rhel9` — digest recorded after push |
+| EE base image | `registry.redhat.io/ansible-automation-platform-27/ee-minimal-rhel9@sha256:e5fbdcbf59c6d737139a342a66a5c14302be5ac50a4173d411d71afaf66c1460` (tag 2.16; ansible-core 2.16.20, RHEL 9.9) |
+| EE image | `rhel-m5.lan/compliance-cis-rhel9@sha256:db46eb599864dc3678f9935f69ab7a4c52959919c79616d6bb11d384689e6c46` (tag 0.1.82-1, image ID `55df6a5f5233`) |
 
 ### Mapping to the guide's names
 
