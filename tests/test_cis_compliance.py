@@ -47,6 +47,8 @@ class SsgContentTests(unittest.TestCase):
         self.assertEqual(profile['metadata']['banner_etc_issue_cis']['title'],
                          'Ensure Local Login Warning Banner Is Configured Properly')
         self.assertEqual(profile['metadata']['partition_for_var']['cis_ids'], ['1.1.2.3.1'])
+        # CIS Controls and PCI DSS references are not CIS Benchmark sections.
+        self.assertEqual(profile['metadata']['banner_etc_issue_cis']['cis_ids'], ['1.7.2'])
 
     def test_unknown_profile_is_an_error(self):
         with self.assertRaises(ValueError):

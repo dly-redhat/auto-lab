@@ -23,6 +23,8 @@
   <Rule id="xccdf_org.ssgproject.content_rule_banner_etc_issue_cis" severity="medium">
     <title>Ensure Local Login   Warning Banner Is Configured Properly</title>
     <reference href="https://www.cisecurity.org/benchmark/red_hat_linux/">1.7.2</reference>
+    <reference href="https://www.cisecurity.org/controls/">4.1</reference>
+    <reference href="https://www.pcisecuritystandards.org/documents/PCI_DSS_v3-2-1.pdf">Req-2.2</reference>
   </Rule>
   <Rule id="xccdf_org.ssgproject.content_rule_grub2_audit_argument" severity="low">
     <title>Enable Auditing for Processes Which Start Prior to the Audit Daemon</title>

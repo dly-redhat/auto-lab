@@ -13,7 +13,9 @@ import xml.etree.ElementTree as ET
 XCCDF = '{http://checklists.nist.gov/xccdf/1.2}'
 RULE_PREFIX = 'xccdf_org.ssgproject.content_rule_'
 PROFILE_PREFIX = 'xccdf_org.ssgproject.content_profile_'
-CIS_REFERENCE = 'cisecurity'
+# Only CIS Benchmark section numbers. SSG also cites the CIS Controls catalogue
+# (cisecurity.org/controls/) and PCI DSS (pcisecuritystandards.org); exclude both.
+CIS_BENCHMARK_REFERENCE = 'https://www.cisecurity.org/benchmark/'
 
 
 def short_rule_id(idref):
@@ -44,7 +46,7 @@ def load_profile(datastream, profile_id):
     for rule in benchmark.iter(XCCDF + 'Rule'):
         references = set()
         for reference in rule.findall(XCCDF + 'reference'):
-            if reference.text and CIS_REFERENCE in (reference.get('href') or ''):
+            if reference.text and (reference.get('href') or '').startswith(CIS_BENCHMARK_REFERENCE):
                 references.add(reference.text.strip())
         metadata[short_rule_id(rule.get('id'))] = {
             'title': ' '.join((rule.findtext(XCCDF + 'title') or '').split()),
