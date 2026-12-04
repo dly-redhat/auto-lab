@@ -1310,3 +1310,18 @@ explicitly (an API launch without them returns 400 even though the survey has de
 - Workflow 233: classify 237 plans `job_tags=[banner_etc_issue_cis]` (195 fail);
   `file_permissions_etc_issue` passes (0600 is stricter than CIS requires). **Approval 239
   left pending** until the user takes the `cis-baseline-2026-12` snapshot.
+
+## 2026-12-04 — CIS use case: report redesign and final demo runs (~12:00–12:20 CST)
+
+- Report redesigned for business readers. Data fix found on the way: `cis_ids` also matched
+  CIS Controls and PCI DSS references; now only CIS Benchmark references (`0ca8e52`).
+  Pushed `e81e773`; project 27 advanced through the bootstrap stage.
+- User decision: no `cis-baseline-2026-12` snapshot. Workflow 233 had been canceled by the
+  approval timeout.
+- Workflow 247: plan `job_tags=[banner_etc_issue_cis]`, approval 253 approved; Remediation job
+  255 run by the launcher user with the six-rule skip list, changed=1; no reboot; rescan 258:
+  banner fail -> pass (195 -> 194 failing). Successful in 116 s.
+- Guest check (read-only ssh): `/etc/issue` holds the existing banner text, 0644 root:root;
+  passwordless sudo and password aging for the automation account unchanged; scanner absent.
+- Workflow 260: empty plan, no Remediation job, before/after identical (95 s).
+- `Auto Lab | Check policy` job 272: successful, changed=0.

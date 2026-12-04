@@ -1,7 +1,7 @@
 # CIS Level 2 Server compliance with OpenSCAP
 
-Status: built on branch `cis/compliance`; Controller deployment and live runs
-pending (see [Build status](#build-status)). Spec agreed with the user on
+Status: demo-ready on branch `cis/compliance` (commit `e81e773` in Controller); the full
+runbook below ran end to end on 2026-12-04 (see [Build status](#build-status)). Spec agreed with the user on
 2026-12-04; this document records those decisions and is updated as work proceeds.
 
 ## Goal
@@ -35,7 +35,7 @@ on the M5 host itself.
 | Credentials | Controller tokens live only in "Red Hat Ansible Automation Platform" credentials created with an empty secret; the user pastes the token in the UI. `install.yml` never takes a token as an extra var |
 | Banner | Remediation passes the existing banner text as `cis_banner_text` so the SSG banner rule and the existing banner demo agree |
 | Lockout guard | See [Lockout safety](#lockout-safety) |
-| Snapshot | Keep `cis-baseline` (2026-11-16). The user takes `cis-baseline-2026-12` before the first remediation |
+| Snapshot | Keep `cis-baseline` (2026-11-16). The user decided on 2026-12-04 that no further snapshot was needed before the first remediation |
 | Controller config | Separate playbook for CIS objects; the existing `configure_controller.yml` is not rerun because its pinned revision differs from the live project |
 
 ## Provenance
@@ -312,8 +312,8 @@ Steps marked **user** need the user's credentials or approval.
 
 ## Demo runbook
 
-Verified on 2026-12-04 up to the approval in step 5 (workflows 220 and 233); steps 6–8
-follow the same, already verified, workflow path with a non-empty plan.
+Verified end to end on 2026-12-04: baseline workflow 220, break-and-fix workflow 247,
+no-change rerun workflow 260 (project revision `e81e773`).
 
 Before the demo: open the tunnel (`ssh -N -L 8080:192.168.122.101:8080 diem@192.168.86.44`)
 and keep `http://localhost:8080/` open.
@@ -350,9 +350,10 @@ and keep `http://localhost:8080/` open.
 6. **Remediate.** `CIS L2 Server | Remediation` runs as `autolab-cis-launcher` with
    `job_tags=banner_etc_issue_cis`, the skip list, and `cis_banner_text` set to the existing
    banner text. No reboot is needed.
-7. **Rescan passes.** The final `cis-report-before-after.html` shows
-   `banner_etc_issue_cis: fail -> pass`, the exception unchanged, and links both native
-   reports.
+7. **Rescan passes.** The final `cis-report-before-after.html` shows the score up
+   0.3 points (46% -> 47%), "What changed: Ensure Local Login Warning Banner … Failing ->
+   Passing", the exception unchanged, and links to both native reports. The Remediation
+   job reports `changed=1` (only `/etc/issue`, mode 0644, existing banner text).
 8. **Rerun shows no changes.** Launch the workflow again: *classify* has nothing to remediate,
    no Remediation job is launched, and the before/after report shows no state changes.
 
@@ -361,30 +362,30 @@ demo still passes after step 6, because the CIS remediation writes the same bann
 
 ## Validation
 
-All runs on the Mac through Navigator, 2026-12-04.
-
-| Check | Image | Result |
+| Check | Where | Result |
 | --- | --- | --- |
-| `yamllint .`, `ansible-lint --offline` (production profile) | `community-ansible-dev-tools:v26.8.0` (local arm64) | Pass |
-| Unit tests: `tests/test_exception_policy.py` (18), `tests/test_cis_compliance.py` (13) | supported EE `sha256:d0ec1ac1…` | Pass |
-| Syntax check: every playbook, both `install.yml`, both assessment entry points | supported EE | Pass |
-| Existing tests: `exceptions.yml`, `banner.yml`, `report.yml`, check-mode tests | supported EE | Pass (SNMP demo unchanged) |
-| `tests/cis_workflow.yml`: validate, Layer 1 normalization, classify, plan, before/after report on fixtures | supported EE | Pass |
-| Remediation playbooks (import SSG content) | compliance EE | Not yet: EE not built |
-| Assessment against `rhel_standard`, scan memory, Controller workflow, idempotent rerun | — | Not yet |
+| `yamllint`, `ansible-lint` (production) on all CIS code | Mac, dev-tools image | Pass (merged Veolia/ServiceNow files keep their pre-existing findings) |
+| Unit tests: exception model (19), CIS filters and Layer 1 helpers (17) | Mac, supported EE | Pass |
+| Syntax check of every playbook; remediation playbooks in the compliance EE | Mac | Pass |
+| Fixture test `tests/cis_workflow.yml` | Mac, supported EE | Pass |
+| Existing SNMP/banner tests | Mac, supported EE | Pass |
+| L1 and L2 scans of `rhel_standard`, memory, scanner cleanup | Mac -> guest via Navigator | Pass (see Measurements) |
+| `install.yml` for both profiles | Controller jobs 196, 197 | Pass |
+| Workflow baseline / break-and-fix / no-change rerun | Controller workflows 220, 247, 260 | Pass |
+| Launcher-only access to Layer 1 job templates | Configuration check; Layer 1 jobs created by the launcher user | Pass |
+| Automation account after remediation | Guest: passwordless sudo, password aging | Unchanged |
+| Existing policy demo after CIS remediation | `Auto Lab | Check policy` job 272 | Pass, changed=0 |
 
-Not verified: anything involving the real SSG content, `oscap`, Controller API
-launches, artifacts passing between workflow nodes, the approval node, TLS from job
-containers to the gateway, and the launcher user's permissions.
+Not verified: Level 1 through the Controller workflow (scanned from the Mac only); a
+remediation that needs a reboot; expired-exception handling on Controller (unit and
+fixture tests only); the drift schedule (created disabled); the `servicenow-cmdb`
+firewalld/8080 change (pushed, waiting for the user to advance that project).
 
 ## Build status
 
-| Step | State |
+| Item | State |
 | --- | --- |
-| Layer 1 collections, `install.yml`, EE definition | Written, linted, syntax-checked |
-| Exception model generalization (SNMP demo unchanged) | Written, unit-tested |
-| Layer 2 roles, playbooks, inventory group, seed exception | Written, fixture-tested |
-| Controller configuration (`configure_cis_controller.yml`) | Written, linted; not applied |
-| EE build and push | Waiting for the user's registry logins and hub token |
-| Live assessment, memory measurement | After the EE build |
-| Remediation | Stopped by agreement until `cis-baseline-2026-12` exists |
+| Layer 1 collections, `install.yml`, EE `rhel-m5.lan/compliance-cis-rhel9@sha256:db46eb59…` | Deployed |
+| Exception model generalization, Layer 2 roles, business report | Deployed (`e81e773`) |
+| Controller: project 27, inventory 4, EE 7, Layer 1 JTs 31–34, Layer 2 JTs, workflow 41, disabled schedule | Configured |
+| Demo state of `rhel_standard` | Banner remediated; runbook step 3 re-breaks it |
