@@ -1,7 +1,7 @@
 ---
 # Configure the CIS compliance objects from the external development device.
 # Run in two stages (aap_cis_stage=bootstrap, then workflow); see
-# docs/use-cases/boh-openscap-l2.md. Does not change existing Auto Lab objects.
+# docs/use-cases/cis-openscap-l2.md. Does not change existing Auto Lab objects.
 - name: Configure the CIS compliance demo on Automation Controller
   hosts: localhost
   gather_facts: false

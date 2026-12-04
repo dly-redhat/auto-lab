@@ -6,7 +6,7 @@ guests. It checks desired configuration directly and retains assessment/repair
 evidence. Tenable can provide independent secondary validation; scanner and ticket
 integrations are not implemented. Use the linked runbook for the Controller demo.
 
-The [CIS compliance use case](docs/use-cases/boh-openscap-l2.md) adds a real
+The [CIS compliance use case](docs/use-cases/cis-openscap-l2.md) adds a real
 OpenSCAP assessment of the CIS RHEL 9 Level 1/Level 2 Server profiles: a
 guide-compatible Layer 1 in [`profiles/`](profiles/README.md) and a Layer 2 workflow
 with exceptions in Git, approval, tag-scoped remediation and before/after reports.
