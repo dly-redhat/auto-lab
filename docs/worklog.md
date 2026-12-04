@@ -1261,3 +1261,29 @@ Compliance` successful at `a3cff58`; inventory 4 `Auto Lab | CIS targets` (2 hos
 cis_targets, database_servers, demo_targets, rhel); EE 7 (pull missing, registry credential 10);
 credentials 9 (lab CA), 10 (hub registry), 11 (installer token), 12 (launcher token), the last
 three with empty secrets; temporary install job templates 29 (L1) and 30 (L2).
+
+## 2026-12-04 — CIS use case: install.yml and workflow stage (~11:20–11:30 CST)
+
+The user filled `Auto Lab | Private hub registry` and `Auto Lab | CIS installer token` (a new
+admin token, Write scope) in the UI. Launched through the API with the session token:
+temporary JT 29 -> job 196 and JT 30 -> job 197, both successful (~5 s); they created
+`CIS L1 Server | Assessment` (31), `CIS L1 Server | Remediation` (32),
+`CIS L2 Server | Assessment` (33), `CIS L2 Server | Remediation` (34): EE 7, inventory 4,
+limit `cis_targets`, Guest SSH + host-key credentials, assessment `ssg_version: 0.1.82`,
+remediation `become_enabled` with prompted tags/skip tags. This also proved TLS from a job
+container to the gateway with the lab CA credential.
+
+Bootstrap rerun with `aap_cis_install_templates_state=absent` removed JTs 29/30 but also
+**replaced the inputs of credentials 10 and 11, wiping the user's hub username/password and
+the installer token** (`update_secrets: false` does not prevent this). Fixed: those
+credentials now use `state: exists` (create once, never update). The installer token was no
+longer needed; the hub credential must be re-entered by the user. A later bootstrap rerun
+changed only the inventory sync.
+
+The first workflow-stage run failed: the `controller_api` lookups do not see the play's
+`environment:`; host and token are now passed explicitly. Workflow stage then: ok=15,
+changed=9 — launcher user `autolab-cis-launcher` (no password) with JobTemplate Execute on
+JTs 31–34 only (role check passed: no other users or teams), six Layer 2 job templates, the
+`Auto Lab | CIS compliance` workflow with survey, approval node and nine nodes, operator
+execute and approver approve roles, and the disabled schedule
+`Auto Lab | CIS L2 drift scan - disabled` on JT 33.

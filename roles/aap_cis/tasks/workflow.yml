@@ -3,6 +3,7 @@
   ansible.builtin.set_fact:
     aap_cis_layer1_templates: >-
       {{ query('ansible.controller.controller_api', 'job_templates',
+               host=aap_demo_url, oauth_token=aap_demo_token, verify_ssl=true,
                query_params={'name__startswith': 'CIS L'}, return_all=true) |
          selectattr('name', 'in', aap_cis_layer1_names) | list }}
   vars:
@@ -47,12 +48,14 @@
   ansible.builtin.set_fact:
     aap_cis_layer1_user_roles: >-
       {{ query('ansible.controller.controller_api', 'role_user_assignments',
+               host=aap_demo_url, oauth_token=aap_demo_token, verify_ssl=true,
                query_params={'object_id__in': aap_cis_layer1_templates | map(attribute='id') |
                              map('string') | join(','),
                              'content_type__model': 'jobtemplate'},
                return_all=true) }}
     aap_cis_layer1_team_roles: >-
       {{ query('ansible.controller.controller_api', 'role_team_assignments',
+               host=aap_demo_url, oauth_token=aap_demo_token, verify_ssl=true,
                query_params={'object_id__in': aap_cis_layer1_templates | map(attribute='id') |
                              map('string') | join(','),
                              'content_type__model': 'jobtemplate'},

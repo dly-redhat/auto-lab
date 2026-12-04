@@ -28,7 +28,9 @@
       ca_cert: '{{ lookup("ansible.builtin.file", aap_demo_ca_file) }}'
     state: present
 
-# Secrets stay empty here; the user enters them in the Controller UI.
+# Secrets stay empty here; the user enters them in the Controller UI. state: exists
+# creates these once and never updates them, so a rerun cannot wipe what the user
+# entered (update_secrets: false does not prevent the inputs from being replaced).
 - name: Create the private hub registry credential without a password
   ansible.controller.credential:
     name: '{{ aap_cis_hub_credential }}'
@@ -37,8 +39,7 @@
     inputs:
       host: '{{ aap_cis_hub_host }}'
       verify_ssl: true
-    update_secrets: false
-    state: present
+    state: exists
 
 - name: Create the AAP API credentials with empty tokens
   ansible.controller.credential:
@@ -49,8 +50,7 @@
     inputs:
       host: '{{ aap_demo_url }}'
       verify_ssl: true
-    update_secrets: false
-    state: present
+    state: exists
   loop:
     - name: '{{ aap_cis_installer_credential }}'
       description: Admin token for the temporary install.yml job templates only.
