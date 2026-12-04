@@ -1226,3 +1226,21 @@ logged in to `rhel-m5.lan` inside the machine. Inside `auto-lab-validation`:
 `podman tag` and `podman push --digestfile` -> `rhel-m5.lan/compliance-cis-rhel9:0.1.82-1`,
 manifest `sha256:db46eb599864dc3678f9935f69ab7a4c52959919c79616d6bb11d384689e6c46`
 (confirmed with `skopeo inspect --raw`). This adds content to the M5 private hub only.
+
+## 2026-12-04 — CIS use case: native OpenSCAP reports (~10:50–11:00 CST)
+
+User request: OpenSCAP's native HTML report per host and scan, generated in the EE and
+linked from our report. Finding: `oscap xccdf generate report` (1.3.16) has no tailoring
+option, and the native report omits rules not evaluated, so `partition_for_var` is absent
+rather than "not selected" (tested on the saved L2 results, with and without `--profile`).
+
+Layer 1 now generates `<host>-report.html` in the EE and publishes it with the findings
+and `<host>-tailoring.xml`. Layer 2 publishes under the report viewer root
+(`/var/tmp/auto-lab-reports/cis-scans/<Layer 1 job id>/`) and links each native report.
+
+Live preview (Navigator from the Mac): tailored L2 scan with run id `mac-preview`
+(changed=11, scanner and dependencies removed again), then `playbooks/cis_report.yml`
+with that assessment. On the guest: `/var/tmp/auto-lab-reports/mac-preview/` holds
+`cis-report-assessment.{html,json}`; the viewer returned HTTP 200 for both reports and for
+the existing `133/` and `181/` folders; our report links
+`../cis-scans/mac-preview/rhel_standard-report.html`. Preview files left in place for review.

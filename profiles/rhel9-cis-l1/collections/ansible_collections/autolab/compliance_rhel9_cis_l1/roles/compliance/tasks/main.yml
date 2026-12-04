@@ -73,6 +73,15 @@
         mode: '0700'
       become: true
 
+    - name: Create the findings directory on the execution node
+      ansible.builtin.file:
+        path: '{{ compliance_results_dir }}/xccdf'
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      run_once: true
+
     - name: Copy the SSG datastream from the execution environment
       ansible.builtin.copy:
         src: '{{ compliance_ssg_datastream }}'
@@ -107,15 +116,6 @@
       register: compliance_scan_result
       changed_when: false
       failed_when: compliance_scan_result.rc not in [0, 2]
-
-    - name: Create the findings directory on the execution node
-      ansible.builtin.file:
-        path: '{{ compliance_results_dir }}/xccdf'
-        state: directory
-        mode: '0700'
-      delegate_to: localhost
-      become: false
-      run_once: true
 
     - name: Fetch the raw XCCDF results to the execution node
       ansible.builtin.fetch:
@@ -159,6 +159,22 @@
   become: false
   register: compliance_normalized
 
+# Generated in the EE from the saved results, not on the target. The native report
+# lists evaluated rules only, so rules unselected by tailoring do not appear in it.
+- name: Generate OpenSCAP's native HTML report from the XCCDF results
+  ansible.builtin.command:
+    argv:
+      - oscap
+      - xccdf
+      - generate
+      - report
+      - --output
+      - '{{ compliance_results_dir }}/{{ inventory_hostname }}-report.html'
+      - '{{ compliance_results_dir }}/xccdf/{{ inventory_hostname }}-xccdf-results.xml'
+  delegate_to: localhost
+  become: false
+  changed_when: false
+
 - name: Require the SSG version this job template was registered for
   ansible.builtin.assert:
     that:
@@ -179,13 +195,17 @@
       delegate_to: '{{ compliance_publish_host or inventory_hostname }}'
       run_once: true
 
-    - name: Copy the NDJSON findings to the results host
+    - name: Copy the findings, native report and tailoring to the results host
       ansible.builtin.copy:
-        src: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
+        src: '{{ compliance_results_dir }}/{{ item }}'
         dest: >-
           {{ compliance_publish_dir }}/{{ compliance_resolved_run_id }}/{{
-             inventory_hostname }}-findings.ndjson
+             item | basename }}
         mode: '0600'
+      loop: >-
+        {{ [inventory_hostname ~ '-findings.ndjson', inventory_hostname ~ '-report.html'] +
+           (['xccdf/' ~ inventory_hostname ~ '-tailoring.xml']
+            if compliance_host_tailoring | length > 0 else []) }}
       # delegate_to is templated before the block condition; never leave it empty.
       delegate_to: '{{ compliance_publish_host or inventory_hostname }}'
 
@@ -202,9 +222,14 @@
           counts: '{{ compliance_normalized.counts }}'
           run_id: '{{ compliance_resolved_run_id }}'
           findings: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
+          native_report: '{{ compliance_results_dir }}/{{ inventory_hostname }}-report.html'
           published: >-
             {{ (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
                 compliance_resolved_run_id ~ '/' ~ inventory_hostname ~ '-findings.ndjson')
+               if compliance_publish_host | length > 0 else '' }}
+          published_native_report: >-
+            {{ (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
+                compliance_resolved_run_id ~ '/' ~ inventory_hostname ~ '-report.html')
                if compliance_publish_host | length > 0 else '' }}
     per_host: false
     aggregate: true

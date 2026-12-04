@@ -204,6 +204,16 @@ class CisFilterTests(unittest.TestCase):
         self.assertFalse(evidence[1]['evidence'])
         self.assertEqual(evidence[0]['counts']['approved_exception'], 1)
 
+    def test_native_report_links_are_relative_and_same_host_only(self):
+        link = cis.report_link('rhel_standard:/var/tmp/auto-lab-reports/cis-scans/7/h-report.html',
+                               'rhel_standard', '/var/tmp/auto-lab-reports')
+        self.assertEqual(link, '../cis-scans/7/h-report.html')
+        self.assertEqual(cis.report_link('other:/var/tmp/auto-lab-reports/x.html', 'rhel_standard',
+                                         '/var/tmp/auto-lab-reports'), '')
+        self.assertEqual(cis.report_link('rhel_standard:/var/tmp/elsewhere/x.html', 'rhel_standard',
+                                         '/var/tmp/auto-lab-reports'), '')
+        self.assertEqual(cis.report_link('', 'rhel_standard', '/r'), '')
+
     def test_exception_summary_reports_review_state(self):
         summary = cis.exception_summary(self.resolve([copy.deepcopy(self.record)], date='2027-07-01'))
         self.assertEqual(list(summary), ['partition_for_var'])

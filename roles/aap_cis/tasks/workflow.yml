@@ -179,6 +179,6 @@
     limit: cis_targets
     extra_data:
       compliance_publish_host: rhel_standard
-      compliance_publish_dir: /var/tmp/compliance-results
+      compliance_publish_dir: '{{ aap_cis_results_dir }}'
     enabled: false
     state: present

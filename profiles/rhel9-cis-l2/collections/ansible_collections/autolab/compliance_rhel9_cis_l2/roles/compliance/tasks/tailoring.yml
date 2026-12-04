@@ -32,6 +32,14 @@
       become: false
       changed_when: false
 
+    - name: Keep the XCCDF tailoring file with this host's results
+      ansible.builtin.copy:
+        src: '{{ compliance_tailoring_tmp.path }}/tailoring.xml'
+        dest: '{{ compliance_results_dir }}/xccdf/{{ inventory_hostname }}-tailoring.xml'
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+
     - name: Copy the XCCDF tailoring file to the target
       ansible.builtin.copy:
         src: '{{ compliance_tailoring_tmp.path }}/tailoring.xml'

@@ -37,6 +37,12 @@ SSG playbook: `/usr/share/scap-security-guide/ansible/rhel9-playbook-cis.yml`.
 | `ndjson_batch_size` | `500` | Findings buffered per write |
 | `compliance_remove_scanner` | `true` | Remove `openscap-scanner` and the dependencies it pulled in, when this run installed it |
 
+Each run also writes OpenSCAP's native HTML report (`<host>-report.html`), generated in
+the EE from the XCCDF results with `oscap xccdf generate report`. The native report
+lists evaluated rules only: rules unselected by tailoring are absent from it, and the
+NDJSON findings record them as `notselected`. With a publish host, the findings, the
+native report and the tailoring file (`<host>-tailoring.xml`) are copied there.
+
 The assessment reports no configuration changes from the scan itself. It does
 report changes when it installs or removes the scanner and copies the datastream.
 

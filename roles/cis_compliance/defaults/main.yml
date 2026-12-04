@@ -22,7 +22,9 @@ cis_compliance_profiles:
 # Hosts in scope and where Layer 1 keeps a persistent copy of the findings.
 cis_compliance_target_group: cis_targets
 cis_compliance_results_host: ''
-cis_compliance_results_dir: /var/tmp/compliance-results
+# Under the report viewer's root so native OpenSCAP reports open in the browser
+# (a separate subdirectory; other reports there are unaffected).
+cis_compliance_results_dir: /var/tmp/auto-lab-reports/cis-scans
 
 # Exception records: one YAML file per exception, reviewed in Git.
 cis_compliance_exception_dir: '{{ playbook_dir }}/../exceptions/cis'

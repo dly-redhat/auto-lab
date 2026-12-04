@@ -163,14 +163,27 @@ def parse_findings(slurp_results, where):
     return [by_location.get(location, []) if location else [] for location in where]
 
 
-def evidence(findings_lists, assessments, resolved):
+def evidence(findings_lists, assessments, resolved, host=''):
     """Classified rows and state counts for each assessment; no findings means no evidence."""
     out = []
     for findings, item in zip(findings_lists, assessments):
         rows = classify(findings, resolved) if findings else []
+        native = item.get('hosts', {}).get(host, {}).get('published_native_report', '')
         out.append({'job_id': item['job_id'], 'phase': item['phase'], 'profile': item['profile'],
-                    'rows': rows, 'counts': state_counts(rows), 'evidence': bool(rows)})
+                    'rows': rows, 'counts': state_counts(rows), 'evidence': bool(rows),
+                    'native_report': native})
     return out
+
+
+def report_link(location, report_host, report_directory):
+    """Relative link from <report_directory>/<run>/ to a published file on the same host."""
+    if not location or ':' not in location:
+        return ''
+    host, path = location.split(':', 1)
+    prefix = report_directory.rstrip('/') + '/'
+    if host != report_host or not path.startswith(prefix):
+        return ''
+    return '../' + path[len(prefix):]
 
 
 def state_counts(rows):
@@ -230,5 +243,6 @@ class FilterModule:
             'cis_compliance_locations': locations,
             'cis_compliance_parse_findings': parse_findings,
             'cis_compliance_evidence': evidence,
+            'cis_compliance_report_link': report_link,
             'cis_compliance_remediation_plan': remediation_plan,
         }

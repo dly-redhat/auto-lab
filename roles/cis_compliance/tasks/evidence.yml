@@ -42,5 +42,6 @@
   ansible.builtin.set_fact:
     cis_compliance_evidence: >-
       {{ cis_compliance_findings | cis_compliance_evidence(cis_assessments,
-         compliance_exceptions_resolved if cis_compliance_catalog | length > 0 else {}) }}
+         compliance_exceptions_resolved if cis_compliance_catalog | length > 0 else {},
+         inventory_hostname) }}
     cis_compliance_exceptions: '{{ cis_compliance_exceptions | default({}) }}'

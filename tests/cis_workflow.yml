@@ -75,7 +75,10 @@
                 phase: before
                 profile: cis_server_l2
                 hosts:
-                  localhost: {published: 'localhost:{{ cis_test_dir.path }}/before.ndjson'}
+                  localhost:
+                    published: 'localhost:{{ cis_test_dir.path }}/before.ndjson'
+                    published_native_report: >-
+                      localhost:{{ cis_test_dir.path }}/reports/cis-scans/101/localhost-report.html
               - job_id: 103
                 phase: after
                 profile: cis_server_l2
@@ -131,6 +134,8 @@
               - "'exception_review_required' in cis_test_report"
               - "'Changed between first and last scan (1)' in cis_test_report"
               - "'SSG version</span>0.1.82' in cis_test_report"
+              - "'href=\"../cis-scans/101/localhost-report.html\"' in cis_test_report"
+              - "'No OpenSCAP report published' in cis_test_report"
           vars:
             cis_test_report: '{{ cis_test_html.content | b64decode }}'
 

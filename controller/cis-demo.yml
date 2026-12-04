@@ -18,6 +18,7 @@ aap_cis_launcher_credential: Auto Lab | CIS launcher token
 aap_cis_launcher_user: autolab-cis-launcher
 aap_cis_revision: ''
 aap_cis_ssg_version: '0.1.82'
+aap_cis_results_dir: /var/tmp/auto-lab-reports/cis-scans
 # bootstrap: EE, project, inventory, credentials, temporary install job templates.
 # workflow: launcher RBAC, Layer 2 job templates, workflow, schedule (after install.yml ran).
 aap_cis_stage: bootstrap

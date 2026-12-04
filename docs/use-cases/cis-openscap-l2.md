@@ -161,12 +161,40 @@ Seed record: `CIS-EXC-001`, `partition_for_var` on `rhel_standard` (L2 only).
 
 `pass` (pass or fixed), `fail`, `approved_exception`, `exception_review_required`,
 `not_applicable`, `unknown` (error, not checked, not selected without an exception,
-or missing from the scan). Every expected host appears; a host without findings is
-shown as NO EVIDENCE. Reports are written to
-`rhel_standard:/var/tmp/auto-lab-reports/<workflow job id>/` as
-`cis-report-assessment.{html,json}` (before approval) and
-`cis-report-before-after.{html,json}` (after the rescan), and are served by the
-existing report viewer on port 8080.
+or missing from the scan). Every expected host appears; a host without findings is shown as NO EVIDENCE.
+
+### Where the reports are and how to open them
+
+Both reports live on `rhel_standard` under the existing report viewer's root
+(`/var/tmp/auto-lab-reports`, served by `auto-lab-reports.service` on port 8080). The
+CIS files use their own folders there; the security dashboard and CMDB reports in
+their numbered folders are unaffected.
+
+| Report | Path on `rhel_standard` | Written by |
+| --- | --- | --- |
+| Our report, before approval | `/var/tmp/auto-lab-reports/<workflow job id>/cis-report-assessment.html` (+ `.json`) | Layer 2 report node |
+| Our report, before/after | `/var/tmp/auto-lab-reports/<workflow job id>/cis-report-before-after.html` (+ `.json`) | Layer 2 final report node |
+| OpenSCAP native report | `/var/tmp/auto-lab-reports/cis-scans/<Layer 1 job id>/<host>-report.html` | Layer 1 assessment (one per host and scan) |
+| Findings and tailoring | same folder: `<host>-findings.ndjson`, `<host>-tailoring.xml` | Layer 1 assessment |
+
+The native report is generated in the EE with `oscap xccdf generate report` from the
+fetched XCCDF results, not on the target. OpenSCAP 1.3.16 has no tailoring option for
+report generation, and the native report lists evaluated rules only, so a rule
+excluded by an approved exception does not appear in it (its header shows the
+tailored profile ID). Our report lists that rule as `approved_exception` and links to
+each scan's native report.
+
+To open them during the demo, tunnel through M5 from the Mac (the guest is on the
+NAT network):
+
+```bash
+ssh -N -L 8080:192.168.122.101:8080 diem@192.168.86.44
+```
+
+Then browse to `http://localhost:8080/<workflow job id>/cis-report-assessment.html`
+(the job output of the report node prints the location). The native report link at the
+top of each host section opens `../cis-scans/<job id>/<host>-report.html`.
+`http://localhost:8080/` lists every report folder.
 
 ## Lockout safety
 

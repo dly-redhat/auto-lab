@@ -51,6 +51,10 @@ findings shows NO EVIDENCE and is never counted as passing.</p>
   <div><span>Expected hosts</span>{{ data.hosts | list | join(', ') }}</div>
 </div>
 
+<p class="muted">Each scan also has OpenSCAP's native report (linked above per host). It lists
+evaluated rules only, so rules excluded by an approved exception appear here as
+<span class="st st-approved_exception">approved_exception</span> but not in the native report.</p>
+
 <p class="muted">States: <span class="st st-pass">pass</span>, <span class="st st-fail">fail</span>,
 <span class="st st-approved_exception">approved_exception</span> (approved and unexpired; unselected by tailoring),
 <span class="st st-exception_review_required">exception_review_required</span> (expired, pending or revoked; scanned, never a pass),
@@ -68,7 +72,8 @@ findings shows NO EVIDENCE and is never counted as passing.</p>
   <div><span>SSG version</span>{{ first.ssg_version }}</div>
   <div><span>Base profile</span><code>{{ first.profile_id }}</code></div>
   {% for e in ev %}{% if e.evidence %}
-  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span>{{ e.rows[0].scan_start }} &ndash; {{ e.rows[0].scan_end }}<br><code>{{ e.rows[0].evaluated_profile_id }}</code></div>
+  {% set native = e.native_report | default('') | cis_compliance_report_link(cis_report_host, cis_report_directory) %}
+  <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span>{{ e.rows[0].scan_start }} &ndash; {{ e.rows[0].scan_end }}<br><code>{{ e.rows[0].evaluated_profile_id }}</code><br>{% if native %}<a href="{{ native }}">OpenSCAP report</a>{% elif e.native_report | default('') %}OpenSCAP report: <code>{{ e.native_report }}</code>{% else %}No OpenSCAP report published{% endif %}</div>
   {% else %}
   <div><span>{{ e.phase | capitalize }} scan (job {{ e.job_id }})</span><strong class="st-fail">NO EVIDENCE</strong></div>
   {% endif %}{% endfor %}
