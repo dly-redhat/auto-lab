@@ -35,7 +35,7 @@ SSG playbook: `/usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_
 | `compliance_results_dir` | `/tmp/compliance-results` | Findings on the execution node (lost with the container) |
 | `target_results_dir` | `/tmp/compliance-scan` | Raw XCCDF results on the target |
 | `ndjson_batch_size` | `500` | Findings buffered per write |
-| `compliance_remove_scanner` | `true` | Remove `openscap-scanner` again when this run installed it |
+| `compliance_remove_scanner` | `true` | Remove `openscap-scanner` and the dependencies it pulled in, when this run installed it |
 
 The assessment reports no configuration changes from the scan itself. It does
 report changes when it installs or removes the scanner and copies the datastream.

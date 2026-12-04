@@ -5,7 +5,7 @@ Self-contained content that follows the design of the Ansible TMM solution guide
 The guide's own code is not public; this layer was built from public Red Hat
 content to match its documented design and will be replaced by the authors'
 code if it is published. Provenance, versions and the mapping to the guide's
-names are in [`docs/use-cases/boh-openscap-l2.md`](../docs/use-cases/boh-openscap-l2.md).
+names are in [`docs/use-cases/cis-openscap-l2.md`](../docs/use-cases/cis-openscap-l2.md).
 
 Nothing here depends on the Layer 2 workflow in `playbooks/` and `roles/`. A
 customer can use this directory alone.
@@ -115,6 +115,6 @@ after an EE rebuild changes the SSG version.
   tailoring: `compliance_tailoring` (autotailor JSON).
 - **Remediation**: launch with `job_tags` set to rule IDs from the findings
   (`rule_id`), and `skip_tags` for rules that must not change. Review the
-  [lockout notes](../docs/use-cases/boh-openscap-l2.md#lockout-safety) first;
+  [lockout notes](../docs/use-cases/cis-openscap-l2.md#lockout-safety) first;
   rules flagged `reboot_required` take effect only after a reboot.
 - **Drift detection**: schedule the Assessment job template.

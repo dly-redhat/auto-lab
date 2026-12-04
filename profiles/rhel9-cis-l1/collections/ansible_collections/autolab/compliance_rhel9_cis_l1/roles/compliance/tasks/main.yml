@@ -50,9 +50,10 @@
   ansible.builtin.package_facts:
     manager: rpm
 
-- name: Record whether the scanner was already installed
+- name: Record the installed packages before the scan
   ansible.builtin.set_fact:
     compliance_scanner_preinstalled: '{{ compliance_scanner_package in ansible_facts.packages }}'
+    compliance_packages_before: '{{ ansible_facts.packages.keys() | list }}'
 
 - name: Scan the host and always clean up the temporary scanner
   block:
@@ -124,14 +125,26 @@
       become: true
 
   always:
-    - name: Remove the scanner again when this assessment installed it
-      ansible.builtin.package:
-        name: '{{ compliance_scanner_package }}'
-        state: absent
-      become: true
+    # Removing only the scanner would leave its dependencies (openscap, xmlsec1, ...).
+    # Remove exactly the packages that appeared during this assessment.
+    - name: Remove the scanner and the dependencies this assessment installed
       when:
         - compliance_remove_scanner | bool
         - not compliance_scanner_preinstalled
+      block:
+        - name: Read installed packages after the scan
+          ansible.builtin.package_facts:
+            manager: rpm
+
+        - name: Remove the packages added by this assessment
+          ansible.builtin.package:
+            name: '{{ compliance_packages_added }}'
+            state: absent
+          become: true
+          vars:
+            compliance_packages_added: >-
+              {{ ansible_facts.packages.keys() | list | difference(compliance_packages_before) }}
+          when: compliance_packages_added | length > 0
 
 - name: Normalize the XCCDF results to per-host NDJSON findings
   autolab.compliance_rhel9_cis_l1.normalize_xccdf:
@@ -162,7 +175,8 @@
         path: '{{ compliance_publish_dir }}/{{ compliance_resolved_run_id }}'
         state: directory
         mode: '0700'
-      delegate_to: '{{ compliance_publish_host }}'
+      # delegate_to is templated before the block condition; never leave it empty.
+      delegate_to: '{{ compliance_publish_host or inventory_hostname }}'
       run_once: true
 
     - name: Copy the NDJSON findings to the results host
@@ -172,7 +186,8 @@
           {{ compliance_publish_dir }}/{{ compliance_resolved_run_id }}/{{
              inventory_hostname }}-findings.ndjson
         mode: '0600'
-      delegate_to: '{{ compliance_publish_host }}'
+      # delegate_to is templated before the block condition; never leave it empty.
+      delegate_to: '{{ compliance_publish_host or inventory_hostname }}'
 
 - name: Report the assessment summary to Controller and later workflow nodes
   ansible.builtin.set_stats:

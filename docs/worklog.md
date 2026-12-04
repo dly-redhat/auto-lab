@@ -1189,3 +1189,31 @@ python3-rpm, rpm-sign-libs, elfutils). The first build failed only at the final
 `ansible-galaxy collection list` check (two names in one call); fixed. Token check: 0
 matches in the final image history and logs; the galaxy-stage intermediate image that held
 it was removed; 0 images in local storage contain it.
+
+## 2026-12-04 — CIS use case: first scans of rhel_standard from the Mac (~10:30–10:45 CST)
+
+Navigator on the Mac, EE `localhost/compliance-cis-rhel9:0.1.82-1`, inventory
+`inventories/lab/hosts.yml` + `inventories/local/m5.yml`, `-l rhel_standard`. Guest changes:
+`openscap-scanner` (and dependencies) installed for each scan and removed again; datastream,
+tailoring and raw results under `/tmp/` on the guest; NDJSON copies under
+`/var/tmp/compliance-results/<run>/` (test copies deleted afterwards).
+
+- In-EE checks: SSG 0.1.82, openscap 1.3.16, `ansible.posix` 2.2.0, `community.general`
+  11.4.10; both remediation playbooks syntax-check; guard rejects no tags and
+  `medium_severity`; `--list-tasks --tags banner_etc_issue_cis,file_permissions_etc_issue`
+  lists only those tasks plus the SSG fact gathering.
+- `cis_validate.yml` on real content failed: SSG rule IDs contain hyphens (12 in L2, e.g.
+  `package_net-snmp_removed`). Pattern fixed; validate then reported L2 401 rules with
+  `partition_for_var` tailored out, L1 295 rules.
+- L1 scan: 295 rules, pass 150, fail 110, notapplicable 35. First run failed afterwards in
+  the publish block (empty `delegate_to` templated before the block condition); fixed.
+- L2 scan with tailoring (`cis_autolab_rhel_standard`) and publish: 401 rules, fail 194,
+  pass 170, notapplicable 36, notselected 1 (`partition_for_var`); 184 failing rules have an
+  SSG task, 64 failing rules are reboot-tagged. `sudo_remove_nopasswd` fails here.
+- Memory (2 s sampling over ssh): `oscap` runs ~8–10 s; peak RSS ~403 MiB (L1) and
+  ~375 MiB (L2 tailored); guest MemAvailable fell from ~3.1 GiB to ~2.7 GiB.
+- Removing only `openscap-scanner` left `openscap`, `libxslt`, `xmlsec1`, `xmlsec1-openssl`
+  (only required by each other). Removed with an ad-hoc `ansible.builtin.dnf state=absent`
+  through Navigator; Layer 1 now removes every package the assessment added. Two further L2
+  runs: changed=10 each (scanner install/remove, copies, fetch, normalize, publish), all five
+  packages absent afterwards.
