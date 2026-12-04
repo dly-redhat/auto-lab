@@ -49,7 +49,8 @@ additional_build_steps:
     - RUN test -f /usr/share/scap-security-guide/ansible/rhel9-playbook-cis.yml
     - RUN test -f /usr/share/scap-security-guide/ansible/rhel9-playbook-cis_server_l1.yml
     - RUN autotailor --help > /dev/null && oscap --version > /dev/null
-    - RUN ansible-galaxy collection list ansible.posix community.general
+    - RUN ansible-galaxy collection list ansible.posix | grep -q "ansible.posix  *2.2.0"
+    - RUN ansible-galaxy collection list community.general | grep -q "community.general  *11.4.10"
     - LABEL org.opencontainers.image.title="compliance-cis-rhel9"
     - >-
       LABEL io.autolab.ssg-version="0.1.82"

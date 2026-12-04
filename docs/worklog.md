@@ -1127,7 +1127,7 @@ User decisions this session: Layer 1 built by us from public Red Hat content (gu
 not public), `autolab.*` namespace, one `compliance-cis-rhel9` EE, autotailor JSON
 tailoring, API launch through a dedicated execute-only user, AAP tokens only in
 empty-secret credentials, lockout guard, `cis-baseline-2026-12` snapshot before the
-first remediation. Recorded in `docs/use-cases/boh-openscap-l2.md`.
+first remediation. Recorded in `docs/use-cases/cis-openscap-l2.md`.
 
 ### M5 / guest (read-only)
 
@@ -1161,3 +1161,31 @@ No changes on M5, the guests, or Controller.
 - Validation through Navigator: yamllint and ansible-lint (production) pass; unit tests
   18 + 13 pass; all playbooks syntax-check; existing SNMP/banner tests pass;
   `tests/cis_workflow.yml` passes. Not yet: the compliance EE, any scan, Controller.
+
+## 2026-12-04 — CIS use case: lockout and SELinux checks (read-only, ~10:22 CST)
+
+Via `ssh -J diem@192.168.86.44 aapdemo@192.168.122.101`: `getenforce`, `sestatus`,
+`sudo -n chage -l aapdemo`, `systemctl is-active auto-lab-reports`, `sudo -n semanage
+port -l | grep -w 8080`, `sudo -n ausearch -m AVC -ts this-week` (count only), `ss -ltnp`,
+`curl http://127.0.0.1:8080/`, `ps -o label= -p <viewer pid>`, `ls -dZ` on the reports dir.
+
+- SELinux Enforcing, config enforcing, policy targeted.
+- `aapdemo`: last change 2026-09-17, max 99999, min 0, never expires.
+- Report viewer active, listening on 0.0.0.0:8080, HTTP 200 locally, process label
+  `unconfined_service_t`; 8080 is `http_cache_port_t`; 0 AVC records this week.
+
+Decision (user): `accounts_password_set_min_life_existing` joins the always-skip guard.
+Branch renamed `boh/cis-compliance` -> `cis/compliance`; spec renamed to
+`docs/use-cases/cis-openscap-l2.md`. The user authorized pushes of `main`,
+`cis/compliance` and `servicenow-cmdb` for this task.
+
+### EE build (Mac)
+
+`localhost/compliance-cis-rhel9:0.1.82-1`, image ID `55df6a5f5233…`, amd64, from
+`ee-minimal-rhel9@sha256:e5fbdcbf…`. `ansible.posix` 2.2.0 downloaded from
+console.redhat.com (certified), `community.general` 11.4.10 from Galaxy. CentOS Stream 9
+supplied SSG 0.1.82-1, openscap 1.3.16-1 and some dependencies (rpm-build, rpm-build-libs,
+python3-rpm, rpm-sign-libs, elfutils). The first build failed only at the final
+`ansible-galaxy collection list` check (two names in one call); fixed. Token check: 0
+matches in the final image history and logs; the galaxy-stage intermediate image that held
+it was removed; 0 images in local storage contain it.

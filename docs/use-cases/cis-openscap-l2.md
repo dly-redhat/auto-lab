@@ -1,6 +1,6 @@
 # CIS Level 2 Server compliance with OpenSCAP
 
-Status: built on branch `boh/cis-compliance`; Controller deployment and live runs
+Status: built on branch `cis/compliance`; Controller deployment and live runs
 pending (see [Build status](#build-status)). Spec agreed with the user on
 2026-12-04; this document records those decisions and is updated as work proceeds.
 
@@ -182,6 +182,7 @@ control is tags: the guard list is always added to `skip_tags`.
 | `sudo_remove_nopasswd` | yes | AAP's account `aapdemo` uses `NOPASSWD:ALL` sudo with no become password |
 | `sudo_remove_no_authenticate` | yes | Same sudo path |
 | `accounts_password_set_max_life_existing` | yes | Would age the existing account's password; an expired password blocks key-based SSH logins |
+| `accounts_password_set_min_life_existing` | yes | Changes aging on existing accounts; skipped with its max-life sibling (user decision) |
 | `sudo_require_authentication` | no | Kept for parity with the request; harmless as a tag |
 
 Other rules reviewed against the observed state of `rhel_standard` (2026-12-04:
@@ -195,7 +196,7 @@ firewalld inactive, SELinux enforcing, crypto policy DEFAULT, no authselect prof
 | `configure_custom_crypto_policy_cis` | ed25519 keys remain allowed | Not selected for the demo |
 | `sshd_set_idle_timeout`, `sshd_set_keepalive`, `sshd_set_max*` | Can drop idle sessions; not a lockout | Not selected for the demo |
 | `no_shelllogin_for_systemaccounts`, `no_password_auth_for_systemaccounts` | `aapdemo` is UID 1000, not a system account | None needed |
-| `grub2_*`, `selinux_state` | Need a reboot; reboot node handles it | Reboot only when a selected rule requires it |
+| `grub2_*`, `selinux_state` | Need a reboot; reboot node handles it. SELinux already Enforcing (2026-12-04 11:22 EST); the report viewer runs as `unconfined_service_t`, so the `http_cache_port_t` label on 8080 does not block it; no AVC denials this week | Reboot only when a selected rule requires it |
 
 ### Access to the Layer 1 job templates
 

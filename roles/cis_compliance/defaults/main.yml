@@ -29,12 +29,13 @@ cis_compliance_exception_dir: '{{ playbook_dir }}/../exceptions/cis'
 cis_compliance_datastream: /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
 
 # Rules that are always passed as skip_tags so remediation cannot lock out the
-# automation account (key-based SSH with passwordless sudo). The first three are
+# automation account (key-based SSH with passwordless sudo). The first four are
 # CIS rule IDs; sudo_require_authentication is not a CIS rule in this SSG version.
 cis_compliance_lockout_guard:
   - sudo_remove_nopasswd
   - sudo_remove_no_authenticate
   - accounts_password_set_max_life_existing
+  - accounts_password_set_min_life_existing
   - sudo_require_authentication
 
 # Extra vars for the Layer 1 Remediation job template. cis_banner_text keeps the
