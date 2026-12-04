@@ -213,18 +213,94 @@ recover only through the `cis-baseline-2026-12` snapshot under the user's contro
 
 Scan memory on `rhel_standard` for L1 and L2: pending live runs.
 
+## Deployment
+
+Everything runs from the external device; nothing is installed on the M5 host.
+Steps marked **user** need the user's credentials or approval.
+
+1. **user** `podman login registry.redhat.io`; store an Automation Hub offline token
+   in a private file (mode 0600) outside Git.
+2. Build `compliance-cis-rhel9` for `linux/amd64` as in
+   [`profiles/README.md`](../../profiles/README.md); record the base and result digests.
+3. Validate the EE through Navigator on the Mac: `oscap`/`autotailor` present,
+   syntax-check of the remediation playbooks, and an assessment of `rhel_standard`
+   (scanner installed and removed again; no configuration change). Measure scan memory.
+4. **user** trust the lab CA for `rhel-m5.lan` in the Podman machine, `podman login
+   rhel-m5.lan`; push the image to the private hub and record its digest.
+5. **user** push the branch; note the reviewed commit SHA.
+6. Bootstrap stage (with the private admin session, as for `configure_controller.yml`):
+
+   ```bash
+   ansible-navigator run playbooks/configure_cis_controller.yml -e @/run/aap-session/auth.json \
+     -e aap_cis_stage=bootstrap -e aap_cis_revision=<sha> \
+     -e aap_cis_ee_image=rhel-m5.lan/compliance-cis-rhel9@sha256:<digest>
+   ```
+
+7. **user** in the Controller UI: fill the hub registry password, and paste an admin
+   token into `Auto Lab | CIS installer token`. Launch both
+   `Auto Lab | CIS L* Server install (temporary)` job templates.
+8. Re-run step 6 with `-e aap_cis_install_templates_state=absent` to delete the
+   temporary templates, then with `-e aap_cis_stage=workflow`.
+9. **user** set a password for `autolab-cis-launcher` in the UI, sign in as it once,
+   create a token, paste it into `Auto Lab | CIS launcher token`, and clear the password
+   if desired. Revoke the admin installer token.
+10. **user** take the `cis-baseline-2026-12` snapshot before the first remediation.
+
 ## Demo runbook
 
-Pending Controller deployment; added after the first verified run.
+Draft; not yet run end to end. It will be corrected after the first verified run.
+
+1. **Baseline.** Launch `Auto Lab | CIS compliance` with the defaults (Level 2).
+   Validate shows `partition_for_var` unselected by tailoring. Open the pre-remediation
+   report (`http://<rhel_standard>:8080/<workflow id>/cis-report-assessment.html`):
+   `partition_for_var` is `approved_exception` with `BOH-CIS-EXC-001`; other rules show
+   their real state. Deny the approval (nothing changes) or approve with no failing
+   selected rules.
+2. **Exception shown.** Point to `exceptions/cis/BOH-CIS-EXC-001.yml` and the
+   report's exception table (approval reference, expiry, allowed deviation).
+3. **Break the login banner.** Launch `Auto Lab | Seed intentional drift - admin only`
+   with `demo_drift_allowed: true`, `demo_drift_control: console_login_banner`, and
+   `demo_drift_text: "\\S\nKernel \\r on an \\m\n"` (OS details in `/etc/issue`, mode
+   0600). Note: this is the existing SNMP demo's template and inventory.
+4. **Rescan fails.** Launch the CIS workflow again: `banner_etc_issue_cis` and
+   `file_permissions_etc_issue` are `fail` in the pre-remediation report; the classify
+   job lists them as `job_tags`, with the excepted rule and the lockout guard in
+   `skip_tags`.
+5. **Approve.** An approver approves the node.
+6. **Remediate.** The `CIS L2 Server | Remediation` job runs only those two rules with
+   `cis_banner_text` set to the existing banner text; no reboot is needed for them.
+7. **Rescan passes.** The final report (`cis-report-before-after.html`) shows both rules
+   `fail` -> `pass` and the exception unchanged.
+8. **Rerun shows no changes.** Launch the workflow again and approve: classify finds
+   nothing to remediate; the Remediation job is not launched. The Layer 1 assessment
+   reports changes only for the temporary scanner package.
+
+## Validation
+
+All runs on the Mac through Navigator, 2026-12-04.
+
+| Check | Image | Result |
+| --- | --- | --- |
+| `yamllint .`, `ansible-lint --offline` (production profile) | `community-ansible-dev-tools:v26.8.0` (local arm64) | Pass |
+| Unit tests: `tests/test_exception_policy.py` (18), `tests/test_cis_compliance.py` (13) | supported EE `sha256:d0ec1ac1…` | Pass |
+| Syntax check: every playbook, both `install.yml`, both assessment entry points | supported EE | Pass |
+| Existing tests: `exceptions.yml`, `banner.yml`, `report.yml`, check-mode tests | supported EE | Pass (SNMP demo unchanged) |
+| `tests/cis_workflow.yml`: validate, Layer 1 normalization, classify, plan, before/after report on fixtures | supported EE | Pass |
+| Remediation playbooks (import SSG content) | compliance EE | Not yet: EE not built |
+| Assessment against `rhel_standard`, scan memory, Controller workflow, idempotent rerun | — | Not yet |
+
+Not verified: anything involving the real SSG content, `oscap`, Controller API
+launches, artifacts passing between workflow nodes, the approval node, TLS from job
+containers to the gateway, and the launcher user's permissions.
 
 ## Build status
 
 | Step | State |
 | --- | --- |
-| Layer 1 collections, `install.yml`, EE definition | Written |
+| Layer 1 collections, `install.yml`, EE definition | Written, linted, syntax-checked |
 | Exception model generalization (SNMP demo unchanged) | Written, unit-tested |
-| Layer 2 roles, playbooks, inventory group, seed exception | Written, unit-tested |
-| Controller configuration | Pending |
-| EE build and push | Pending user registry logins |
-| Live assessment, memory measurement | Pending push and Project sync |
+| Layer 2 roles, playbooks, inventory group, seed exception | Written, fixture-tested |
+| Controller configuration (`configure_cis_controller.yml`) | Written, linted; not applied |
+| EE build and push | Waiting for the user's registry logins and hub token |
+| Live assessment, memory measurement | After the EE build |
 | Remediation | Stopped by agreement until `cis-baseline-2026-12` exists |

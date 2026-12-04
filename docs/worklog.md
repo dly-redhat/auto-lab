@@ -1120,3 +1120,44 @@ subscription/insights files, `find /etc -newermt "2026-11-17 00:31 UTC"`,
   `sshd_set_keepalive`, `accounts_tmout`, `banner_etc_issue_cis`); `partition_for_*`
   rules have no Ansible tasks. Modules used beyond `ansible.builtin`:
   `ansible.posix.sysctl`, `ansible.posix.mount`, `community.general.ini_file`.
+
+## 2026-12-04 — Bank of Hawaii CIS: build and validation (Mac, ~09:00–10:30 CST)
+
+User decisions this session: Layer 1 built by us from public Red Hat content (guide code
+not public), `autolab.*` namespace, one `compliance-cis-rhel9` EE, autotailor JSON
+tailoring, API launch through a dedicated execute-only user, AAP tokens only in
+empty-secret credentials, lockout guard, `cis-baseline-2026-12` snapshot before the
+first remediation. Recorded in `docs/use-cases/boh-openscap-l2.md`.
+
+### M5 / guest (read-only)
+
+Via `ssh -J diem@192.168.86.44 aapdemo@192.168.122.101` (pinned known-hosts):
+`id`, `getent passwd aapdemo`, `sudo -n true`, `sudo -n chage -l aapdemo`, sudoers.d
+entries, authorized key types, `systemctl is-active firewalld nftables`, `getenforce`,
+`update-crypto-policies --show`, `sudo -n authselect current`, `login.defs` UID/password
+lines, `sudo -n sshd -T` (selected keys). Result: `aapdemo` UID 1000, ed25519 keys,
+`NOPASSWD:ALL`, password never expires, firewalld and nftables inactive, SELinux
+enforcing, crypto policy DEFAULT, no authselect profile, `PasswordAuthentication no`.
+
+Via `ssh diem@192.168.86.44` and `podman exec … awx-manage shell` (read-only queries):
+the "Red Hat Ansible Automation Platform" credential type's injectors, and the names of
+existing execution environments, projects and job templates. Finding: the live
+`Auto Lab | Policy Demo` project runs `a2a328b` (`servicenow-cmdb`), while
+`controller/demo.yml` pins `225a3c5`; rerunning `configure_controller.yml` would move it,
+so CIS objects use a separate playbook, project and inventory.
+
+No changes on M5, the guests, or Controller.
+
+### Mac
+
+- Research in a CentOS Stream 9 container: SSG 0.1.82 variables, rule tags, banner rule
+  behaviour (`cis_banner_text` is remediation-only), `autotailor -j` output, and that
+  autotailor silently accepts an unknown base profile (checked in code instead).
+- `ansible/product-demos` cloned to the session scratchpad (commit `90dea07`) for the
+  comparison table; the four RedHatOfficial lockout variables do not appear in it.
+- Commits on `boh/cis-compliance` (local only, not pushed): spec and log, Layer 1,
+  exception-model generalization, Layer 2, lint fixes and fixture test, Controller config,
+  docs.
+- Validation through Navigator: yamllint and ansible-lint (production) pass; unit tests
+  18 + 13 pass; all playbooks syntax-check; existing SNMP/banner tests pass;
+  `tests/cis_workflow.yml` passes. Not yet: the compliance EE, any scan, Controller.
