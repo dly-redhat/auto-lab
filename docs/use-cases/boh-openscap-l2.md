@@ -1,4 +1,4 @@
-# Bank of Hawaii: CIS Level 2 Server compliance with OpenSCAP
+# CIS Level 2 Server compliance with OpenSCAP
 
 Status: built on branch `boh/cis-compliance`; Controller deployment and live runs
 pending (see [Build status](#build-status)). Spec agreed with the user on
@@ -6,7 +6,7 @@ pending (see [Build status](#build-status)). Spec agreed with the user on
 
 ## Goal
 
-Show the customer an agentless, auditable CIS compliance loop on RHEL 9 in
+Show an agentless, auditable CIS compliance loop on RHEL 9 in
 Ansible Automation Platform, in two layers:
 
 1. **Layer 1** reproduces the published Ansible TMM solution guide
@@ -155,7 +155,7 @@ profile, unknown hosts or groups, bad dates, duplicate IDs or a file name that d
 not match the ID fail the workflow. Only approved, unexpired records are tailored
 out; other records leave the rule scanned and report `exception_review_required`.
 
-Seed record: `BOH-CIS-EXC-001`, `partition_for_var` on `rhel_standard` (L2 only).
+Seed record: `CIS-EXC-001`, `partition_for_var` on `rhel_standard` (L2 only).
 
 ### Report states
 
@@ -190,12 +190,34 @@ firewalld inactive, SELinux enforcing, crypto policy DEFAULT, no authselect prof
 
 | Rules | Risk here | Handling |
 | --- | --- | --- |
-| `service_firewalld_enabled`, `package_firewalld_installed`, `firewalld_loopback_*` | SSH stays allowed by the default zone, but the report viewer on port 8080 would be blocked | Not selected for the demo; open question |
+| `service_firewalld_enabled`, `package_firewalld_installed`, `firewalld_loopback_*` | SSH stays allowed by the default zone; port 8080 is pre-opened permanently | Remediated normally, no exception (see below) |
 | `enable_authselect`, `accounts_password_pam_*`, faillock rules | Rewrites PAM; key auth and NOPASSWD sudo are unaffected in principle | Not selected for the demo; test separately |
 | `configure_custom_crypto_policy_cis` | ed25519 keys remain allowed | Not selected for the demo |
 | `sshd_set_idle_timeout`, `sshd_set_keepalive`, `sshd_set_max*` | Can drop idle sessions; not a lockout | Not selected for the demo |
 | `no_shelllogin_for_systemaccounts`, `no_password_auth_for_systemaccounts` | `aapdemo` is UID 1000, not a system account | None needed |
 | `grub2_*`, `selinux_state` | Need a reboot; reboot node handles it | Reboot only when a selected rule requires it |
+
+### Access to the Layer 1 job templates
+
+Only administrators and the dedicated launcher user (`autolab-cis-launcher`) may
+launch the four Layer 1 job templates. Operators run the Layer 2 workflow, and
+approvers approve it. The workflow configuration stage fails if any other user or
+team holds a role on those templates.
+
+**Known limitation (accepted for the lab):** the remediation guard runs as tasks
+tagged `always`. A direct launch of a Remediation job template with
+`skip_tags=always` skips the guard, and with no `job_tags` would apply the whole SSG
+playbook. The restricted access above is the mitigation.
+
+### Report viewer and firewalld
+
+The CIS firewalld rules (`package_firewalld_installed`, `service_firewalld_enabled`,
+`firewalld_loopback_*`) are remediated normally with no exception. The
+`security_dashboard` setup (on the `servicenow-cmdb` line, which runs the report
+viewer) records a permanent firewalld rule for its port 8080. On 2026-12-04
+firewalld was not installed on `rhel_standard`, so that setup installs the package,
+leaving the service disabled, and writes the rule offline. Once CIS remediation
+starts firewalld, the port is already open.
 
 If remediation ever locks AAP out (SSH, sudo, boot, kernel), stop and report;
 recover only through the `cis-baseline-2026-12` snapshot under the user's control.
@@ -253,10 +275,10 @@ Draft; not yet run end to end. It will be corrected after the first verified run
 1. **Baseline.** Launch `Auto Lab | CIS compliance` with the defaults (Level 2).
    Validate shows `partition_for_var` unselected by tailoring. Open the pre-remediation
    report (`http://<rhel_standard>:8080/<workflow id>/cis-report-assessment.html`):
-   `partition_for_var` is `approved_exception` with `BOH-CIS-EXC-001`; other rules show
+   `partition_for_var` is `approved_exception` with `CIS-EXC-001`; other rules show
    their real state. Deny the approval (nothing changes) or approve with no failing
    selected rules.
-2. **Exception shown.** Point to `exceptions/cis/BOH-CIS-EXC-001.yml` and the
+2. **Exception shown.** Point to `exceptions/cis/CIS-EXC-001.yml` and the
    report's exception table (approval reference, expiry, allowed deviation).
 3. **Break the login banner.** Launch `Auto Lab | Seed intentional drift - admin only`
    with `demo_drift_allowed: true`, `demo_drift_control: console_login_banner`, and

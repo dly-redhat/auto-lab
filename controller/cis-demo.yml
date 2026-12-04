@@ -1,5 +1,5 @@
 ---
-# Bank of Hawaii CIS demo objects. Used with controller/demo.yml by
+# CIS compliance demo objects. Used with controller/demo.yml by
 # playbooks/configure_cis_controller.yml; existing Auto Lab objects are not changed.
 #
 # Supply at run time (never commit): aap_demo_token in the private session file,

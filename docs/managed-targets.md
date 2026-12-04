@@ -35,7 +35,7 @@ guest and 809 MiB for Oracle. Libvirt confirmed persistent guests with 2 GiB RAM
 
 ### `rhel_standard` resize and `cis-baseline` snapshot (2026-11-16)
 
-`rhel_standard` is the single target for the Bank of Hawaii OpenSCAP work, so
+`rhel_standard` is the single target for the CIS OpenSCAP work, so
 it was resized from 2 GiB to 4 GiB and given a clean snapshot. The user ran
 the privileged commands in their own terminal; the full record, including outputs,
 is in the [work log](worklog.md).

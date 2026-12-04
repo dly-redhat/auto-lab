@@ -1,7 +1,7 @@
 ---
 # One reviewed exception per file; the file name must be <id>.yml.
 # control is the SSG rule ID (as in the findings and remediation tags).
-id: BOH-CIS-EXC-001
+id: CIS-EXC-001
 profile: cis_server_l2
 control: partition_for_var
 host: rhel_standard
@@ -12,5 +12,5 @@ reason: >-
   The lab guest is built from a single-volume RHEL KVM image; repartitioning is out of
   scope for this demonstration.
 approved_by: demo_security_reviewer
-ticket: BOH-CHG-0001
+ticket: CHG-0001
 expires: '2027-06-30'

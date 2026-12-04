@@ -40,6 +40,37 @@
   loop_control:
     label: '{{ item.name }}'
 
+# Known limitation: the remediation guard is a tagged "always" task, so a direct
+# launch with skip_tags=always bypasses it. Only admins and the launcher may launch
+# the Layer 1 templates; fail if any other user or team has been granted a role.
+- name: Read role assignments on the Layer 1 job templates
+  ansible.builtin.set_fact:
+    aap_cis_layer1_user_roles: >-
+      {{ query('ansible.controller.controller_api', 'role_user_assignments',
+               query_params={'object_id__in': aap_cis_layer1_templates | map(attribute='id') |
+                             map('string') | join(','),
+                             'content_type__model': 'jobtemplate'},
+               return_all=true) }}
+    aap_cis_layer1_team_roles: >-
+      {{ query('ansible.controller.controller_api', 'role_team_assignments',
+               query_params={'object_id__in': aap_cis_layer1_templates | map(attribute='id') |
+                             map('string') | join(','),
+                             'content_type__model': 'jobtemplate'},
+               return_all=true) }}
+
+- name: Require that only the launcher holds roles on the Layer 1 job templates
+  ansible.builtin.assert:
+    that:
+      - aap_cis_layer1_team_roles | length == 0
+      - >-
+        aap_cis_layer1_user_roles | map(attribute='summary_fields.user.username') |
+        unique | list == [aap_cis_launcher_user]
+    fail_msg: >-
+      Remove extra grants on the Layer 1 job templates. Users:
+      {{ aap_cis_layer1_user_roles | map(attribute='summary_fields.user.username') |
+         unique | list }}; teams: {{ aap_cis_layer1_team_roles |
+         map(attribute='summary_fields.team.name') | unique | list }}.
+
 - name: Create the Layer 2 job templates
   ansible.controller.job_template:
     name: '{{ item.name }}'

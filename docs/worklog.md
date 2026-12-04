@@ -1058,7 +1058,7 @@ the user reviews and pushes. No automation, inventory, or Controller configurati
 the repository, so no Navigator run applies; structure, relative links, whitespace, and secret
 scans were checked.
 
-## 2026-12-04 — Bank of Hawaii CIS: discovery (read-only, ~08:30–08:50 CST)
+## 2026-12-04 — CIS use case: discovery (read-only, ~08:30–08:50 CST)
 
 Branch: `main` fast-forwarded locally to `ops/m5-tuning` (`d592552`, not pushed); work
 continues on `boh/cis-compliance` from that commit.
@@ -1121,7 +1121,7 @@ subscription/insights files, `find /etc -newermt "2026-11-17 00:31 UTC"`,
   rules have no Ansible tasks. Modules used beyond `ansible.builtin`:
   `ansible.posix.sysctl`, `ansible.posix.mount`, `community.general.ini_file`.
 
-## 2026-12-04 — Bank of Hawaii CIS: build and validation (Mac, ~09:00–10:30 CST)
+## 2026-12-04 — CIS use case: build and validation (Mac, ~09:00–10:30 CST)
 
 User decisions this session: Layer 1 built by us from public Red Hat content (guide code
 not public), `autolab.*` namespace, one `compliance-cis-rhel9` EE, autotailor JSON

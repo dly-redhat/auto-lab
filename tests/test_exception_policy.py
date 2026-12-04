@@ -105,11 +105,11 @@ class RuleProfileTests(unittest.TestCase):
         self.data = {'date': '2026-12-04', 'host': 'rhel_standard', 'groups': ['cis_targets'],
                      'profile': 'cis_server_l2', 'controls': ['partition_for_var', 'banner_etc_issue_cis'],
                      'group': [], 'host_records': [], 'control': []}
-        self.record = {'id': 'BOH-CIS-EXC-001', 'control': 'partition_for_var',
+        self.record = {'id': 'CIS-EXC-001', 'control': 'partition_for_var',
                        'profile': 'cis_server_l2', 'host': 'rhel_standard', 'status': 'approved',
                        'kind': 'waiver', 'allowed_deviation': '/var stays on the root filesystem',
                        'reason': 'Lab guest has one root volume', 'approved_by': 'reviewer',
-                       'ticket': 'BOH-CHG-001', 'expires': '2027-06-30'}
+                       'ticket': 'CHG-001', 'expires': '2027-06-30'}
 
     def resolved(self, rule='partition_for_var'):
         return policy.resolve_policy(self.data)[rule]

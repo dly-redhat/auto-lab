@@ -94,10 +94,10 @@ class LayerOneParityTests(unittest.TestCase):
 
 class CisFilterTests(unittest.TestCase):
     def setUp(self):
-        self.record = {'id': 'BOH-CIS-EXC-001', 'profile': 'cis_server_l2',
+        self.record = {'id': 'CIS-EXC-001', 'profile': 'cis_server_l2',
                        'control': 'partition_for_var', 'host': 'rhel_standard',
                        'status': 'approved', 'kind': 'waiver', 'allowed_deviation': 'one volume',
-                       'reason': 'lab image', 'approved_by': 'reviewer', 'ticket': 'BOH-CHG-0001',
+                       'reason': 'lab image', 'approved_by': 'reviewer', 'ticket': 'CHG-0001',
                        'expires': '2027-06-30'}
         self.catalogs = cis.catalogs(str(FIXTURES / 'ssg-fixture-ds.xml'), PROFILES)
 
@@ -119,7 +119,7 @@ class CisFilterTests(unittest.TestCase):
 
     def test_seed_record_in_git_is_valid(self):
         import yaml
-        path = ROOT / 'exceptions/cis/BOH-CIS-EXC-001.yml'
+        path = ROOT / 'exceptions/cis/CIS-EXC-001.yml'
         record = yaml.safe_load(path.read_text())
         self.assertEqual(self.check(record), [record])
 
