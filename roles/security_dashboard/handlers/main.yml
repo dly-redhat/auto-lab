@@ -1,0 +1,9 @@
+---
+# The package preset enables firewalld at the next boot. Keep the guest's previous
+# behaviour until CIS remediation (service_firewalld_enabled) turns the firewall on.
+- name: Keep a newly installed firewalld disabled
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: false
+  become: true
+  delegate_to: "{{ security_dashboard_report_host }}"

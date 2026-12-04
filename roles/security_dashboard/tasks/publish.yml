@@ -28,24 +28,34 @@
   become: true
   delegate_to: "{{ security_dashboard_report_host }}"
 
-- name: Check whether the firewall is running
-  ansible.builtin.command:
-    cmd: systemctl is-active firewalld
-  register: security_dashboard_firewalld
-  changed_when: false
-  failed_when: false
-  check_mode: false
+# CIS remediation may install and start firewalld later. Record a permanent rule for
+# the report port now so the viewer keeps working once the firewall is enforced.
+- name: Ensure firewalld is installed so the report port rule can persist
+  ansible.builtin.package:
+    name: firewalld
+    state: present
+  become: true
   delegate_to: "{{ security_dashboard_report_host }}"
+  notify: Keep a newly installed firewalld disabled
 
-- name: Open the report port in the firewall
+- name: Read the firewalld service state
+  ansible.builtin.service_facts:
+  delegate_to: "{{ security_dashboard_report_host }}"
+  register: security_dashboard_services
+
+- name: Open the report port permanently, and immediately when firewalld is running
   ansible.posix.firewalld:
     port: "{{ security_dashboard_web_port }}/tcp"
     permanent: true
-    immediate: true
+    immediate: "{{ security_dashboard_firewalld_running }}"
+    offline: "{{ not security_dashboard_firewalld_running }}"
     state: enabled
   become: true
   delegate_to: "{{ security_dashboard_report_host }}"
-  when: security_dashboard_firewalld.rc == 0
+  vars:
+    security_dashboard_firewalld_running: >-
+      {{ (security_dashboard_services.ansible_facts.services['firewalld.service'].state
+          | default('')) == 'running' }}
 
 - name: Build the report link
   ansible.builtin.set_fact:
