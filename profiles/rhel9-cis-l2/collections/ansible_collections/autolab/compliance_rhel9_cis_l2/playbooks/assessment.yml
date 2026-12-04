@@ -1,0 +1,9 @@
+---
+# Read-only for target configuration: installs the scanner only if missing and
+# removes it again. Findings are written per host as NDJSON on the execution node.
+- name: Assess RHEL 9 hosts against the CIS Level 2 Server profile
+  hosts: all
+  gather_facts: true
+  become: false
+  roles:
+    - role: autolab.compliance_rhel9_cis_l2.assessment

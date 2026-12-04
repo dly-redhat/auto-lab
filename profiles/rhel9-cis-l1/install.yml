@@ -1,0 +1,113 @@
+---
+# One-time bootstrap: registers the Project (optional), the Assessment job template
+# and the Remediation job template for this profile on Automation Controller.
+#
+# Authentication comes only from an attached "Red Hat Ansible Automation Platform"
+# credential (CONTROLLER_HOST / CONTROLLER_OAUTH_TOKEN environment). Never pass a
+# token as an extra var: extra vars are stored in the job's details.
+- name: Register the CIS Level 1 Server assessment and remediation job templates
+  hosts: localhost
+  gather_facts: false
+  vars:
+    compliance_install_profile_label: CIS L1 Server
+    compliance_install_profile_dir: profiles/rhel9-cis-l1
+    compliance_install_organization: Default
+    compliance_install_project: RHEL 9 CIS Compliance
+    # Set a Git URL to create or update the project; leave empty to use an existing one.
+    compliance_install_scm_url: ''
+    compliance_install_scm_branch: main
+    compliance_install_inventory: ''
+    compliance_install_credentials: []
+    compliance_install_execution_environment: compliance-cis-rhel9
+    compliance_install_ssg_version: '0.1.82'
+    compliance_install_limit: ''
+    compliance_install_assessment_extra_vars: {}
+    compliance_install_assessment_name: '{{ compliance_install_profile_label }} | Assessment'
+    compliance_install_remediation_name: '{{ compliance_install_profile_label }} | Remediation'
+  tasks:
+    - name: Require Controller authentication from an attached credential
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.env', 'CONTROLLER_HOST') is match('^https://')
+          - >-
+            lookup('ansible.builtin.env', 'CONTROLLER_OAUTH_TOKEN') | length > 0 or
+            lookup('ansible.builtin.env', 'CONTROLLER_PASSWORD') | length > 0
+        fail_msg: >-
+          Attach a Red Hat Ansible Automation Platform credential (HTTPS host and token).
+          Do not pass tokens as extra vars.
+      no_log: true
+
+    - name: Validate installation inputs
+      ansible.builtin.assert:
+        that:
+          - compliance_install_inventory | length > 0
+          - compliance_install_credentials is sequence
+          - compliance_install_credentials is not string
+          - compliance_install_credentials | length > 0
+          - compliance_install_ssg_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+          - compliance_install_assessment_extra_vars is mapping
+        fail_msg: Supply an inventory, at least one machine credential and the SSG version.
+
+    - name: Create or update the Git project
+      ansible.controller.project:
+        name: '{{ compliance_install_project }}'
+        organization: '{{ compliance_install_organization }}'
+        scm_type: git
+        scm_url: '{{ compliance_install_scm_url }}'
+        scm_branch: '{{ compliance_install_scm_branch }}'
+        scm_clean: true
+        scm_update_on_launch: false
+        default_environment: '{{ compliance_install_execution_environment }}'
+        update_project: true
+        wait: true
+        timeout: 300
+        state: present
+      when: compliance_install_scm_url | length > 0
+
+    - name: Register the read-only Assessment job template
+      ansible.controller.job_template:
+        name: '{{ compliance_install_assessment_name }}'
+        description: >-
+          Agentless OpenSCAP assessment, {{ compliance_install_profile_label }}
+          (SSG {{ compliance_install_ssg_version }}). Writes per-host NDJSON findings.
+        organization: '{{ compliance_install_organization }}'
+        project: '{{ compliance_install_project }}'
+        playbook: '{{ compliance_install_profile_dir }}/assessment.yml'
+        inventory: '{{ compliance_install_inventory }}'
+        credentials: '{{ compliance_install_credentials }}'
+        execution_environment: '{{ compliance_install_execution_environment }}'
+        job_type: run
+        limit: '{{ compliance_install_limit }}'
+        become_enabled: false
+        extra_vars: >-
+          {{ compliance_install_assessment_extra_vars |
+             combine({'ssg_version': compliance_install_ssg_version}) }}
+        ask_variables_on_launch: true
+        ask_limit_on_launch: true
+        allow_simultaneous: false
+        timeout: 3600
+        state: present
+
+    - name: Register the tag-scoped Remediation job template
+      ansible.controller.job_template:
+        name: '{{ compliance_install_remediation_name }}'
+        description: >-
+          Applies SSG {{ compliance_install_ssg_version }} remediation for
+          {{ compliance_install_profile_label }}, limited to the rule IDs in job_tags.
+        organization: '{{ compliance_install_organization }}'
+        project: '{{ compliance_install_project }}'
+        playbook: '{{ compliance_install_profile_dir }}/remediation.yml'
+        inventory: '{{ compliance_install_inventory }}'
+        credentials: '{{ compliance_install_credentials }}'
+        execution_environment: '{{ compliance_install_execution_environment }}'
+        job_type: run
+        limit: '{{ compliance_install_limit }}'
+        # The SSG playbook does not set become itself.
+        become_enabled: true
+        ask_tags_on_launch: true
+        ask_skip_tags_on_launch: true
+        ask_variables_on_launch: true
+        ask_limit_on_launch: true
+        allow_simultaneous: false
+        timeout: 3600
+        state: present

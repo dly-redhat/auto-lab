@@ -1,0 +1,16 @@
+---
+namespace: autolab
+name: compliance_rhel9_cis_l1
+version: 1.0.0
+readme: README.md
+authors:
+  - Auto Lab
+description: >-
+  Agentless OpenSCAP assessment and tag-scoped SSG remediation for the RHEL 9
+  CIS Benchmark Level 1 Server profile, following the Ansible TMM STIG/CIS
+  solution guide design.
+license:
+  - GPL-3.0-or-later
+tags: [compliance, cis, openscap, rhel]
+dependencies: {}
+build_ignore: []

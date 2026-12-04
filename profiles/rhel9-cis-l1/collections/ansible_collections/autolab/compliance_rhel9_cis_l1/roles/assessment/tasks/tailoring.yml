@@ -1,0 +1,50 @@
+---
+- name: Create a private working directory on the execution node
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: -tailoring
+  delegate_to: localhost
+  become: false
+  register: compliance_tailoring_tmp
+
+- name: Build and copy the tailoring file, then remove the working copy
+  block:
+    - name: Write the JSON tailoring document
+      ansible.builtin.copy:
+        content: '{{ compliance_host_tailoring | to_nice_json }}'
+        dest: '{{ compliance_tailoring_tmp.path }}/tailoring.json'
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+
+    # No module wraps autotailor (openscap-utils). It validates rule IDs against the
+    # datastream and writes a new file in a private temporary directory each run.
+    - name: Convert the JSON tailoring to an XCCDF tailoring file with autotailor
+      ansible.builtin.command:
+        argv:
+          - autotailor
+          - --json-tailoring
+          - '{{ compliance_tailoring_tmp.path }}/tailoring.json'
+          - --output
+          - '{{ compliance_tailoring_tmp.path }}/tailoring.xml'
+          - '{{ compliance_ssg_datastream }}'
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Copy the XCCDF tailoring file to the target
+      ansible.builtin.copy:
+        src: '{{ compliance_tailoring_tmp.path }}/tailoring.xml'
+        dest: '{{ target_results_dir }}/tailoring.xml'
+        owner: root
+        group: root
+        mode: '0600'
+      become: true
+
+  always:
+    - name: Remove the execution-node working directory
+      ansible.builtin.file:
+        path: '{{ compliance_tailoring_tmp.path }}'
+        state: absent
+      delegate_to: localhost
+      become: false

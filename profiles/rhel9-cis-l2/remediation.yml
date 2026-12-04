@@ -1,0 +1,4 @@
+---
+# Remediation job template entry point. Always launch with job_tags = rule IDs.
+- name: Run the packaged CIS Level 2 Server remediation
+  ansible.builtin.import_playbook: autolab.compliance_rhel9_cis_l2.remediation

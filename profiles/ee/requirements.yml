@@ -1,0 +1,10 @@
+---
+# ansible.posix comes from the Red Hat certified Automation Hub (token supplied at
+# build time). community.general has no certified equivalent; the unmodified SSG
+# playbooks call community.general.ini_file. 11.4.x is the newest line that still
+# supports the ansible-core 2.16 in ee-minimal-rhel9.
+collections:
+  - name: ansible.posix
+    version: 2.2.0
+  - name: community.general
+    version: 11.4.10

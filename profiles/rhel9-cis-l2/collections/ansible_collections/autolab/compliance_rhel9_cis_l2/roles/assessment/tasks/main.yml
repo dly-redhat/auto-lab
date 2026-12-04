@@ -1,0 +1,195 @@
+---
+- name: Confirm the target is RHEL 9
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] == '9'
+    fail_msg: The {{ compliance_profile }} assessment supports RHEL 9 targets only.
+
+- name: Validate assessment inputs
+  ansible.builtin.assert:
+    that:
+      - compliance_tailoring is mapping
+      - compliance_publish_host == '' or compliance_publish_host in hostvars
+      - compliance_results_dir.startswith('/')
+      - compliance_publish_dir.startswith('/')
+      - target_results_dir.startswith('/')
+      - compliance_run_id | string is match('^[A-Za-z0-9_-]+$')
+      - ndjson_batch_size | int > 0
+    fail_msg: Check compliance_tailoring, compliance_publish_host and the result paths.
+
+- name: Fix the run identifier for every host in this job
+  ansible.builtin.set_fact:
+    compliance_resolved_run_id: '{{ compliance_run_id }}'
+  run_once: true
+
+- name: Select this host's tailoring document
+  ansible.builtin.set_fact:
+    compliance_host_tailoring: '{{ compliance_tailoring[inventory_hostname] | default({}) }}'
+
+- name: Validate the tailoring document against this profile
+  ansible.builtin.assert:
+    that:
+      - compliance_host_tailoring.profiles is sequence
+      - compliance_host_tailoring.profiles | length == 1
+      - compliance_host_tailoring.profiles[0].id is match('^[a-z0-9_]+$')
+      - >-
+        compliance_host_tailoring.profiles[0].base_profile_id ==
+        compliance_profile_xccdf_id | regex_replace('^xccdf_org\.ssgproject\.content_profile_', '')
+    # autotailor accepts an unknown base profile silently, so check it here.
+    fail_msg: Tailoring must contain one profile extending {{ compliance_profile_xccdf_id }}.
+  when: compliance_host_tailoring | length > 0
+
+- name: Choose the profile the scanner evaluates
+  ansible.builtin.set_fact:
+    compliance_scan_profile: >-
+      {{ 'xccdf_org.ssgproject.content_profile_' ~ compliance_host_tailoring.profiles[0].id
+         if compliance_host_tailoring | length > 0 else compliance_profile_xccdf_id }}
+
+- name: Read installed packages to decide whether the scanner is temporary
+  ansible.builtin.package_facts:
+    manager: rpm
+
+- name: Record whether the scanner was already installed
+  ansible.builtin.set_fact:
+    compliance_scanner_preinstalled: '{{ compliance_scanner_package in ansible_facts.packages }}'
+
+- name: Scan the host and always clean up the temporary scanner
+  block:
+    - name: Install the OpenSCAP scanner for this assessment only
+      ansible.builtin.package:
+        name: '{{ compliance_scanner_package }}'
+        state: present
+      become: true
+      when: not compliance_scanner_preinstalled
+
+    - name: Create a private scan directory on the target
+      ansible.builtin.file:
+        path: '{{ target_results_dir }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      become: true
+
+    - name: Copy the SSG datastream from the execution environment
+      ansible.builtin.copy:
+        src: '{{ compliance_ssg_datastream }}'
+        dest: '{{ ssg_datastream_target_path }}'
+        owner: root
+        group: root
+        mode: '0600'
+      become: true
+
+    - name: Build and copy the host tailoring file
+      ansible.builtin.include_tasks: tailoring.yml
+      when: compliance_host_tailoring | length > 0
+
+    - name: Remove a stale tailoring file when none applies
+      ansible.builtin.file:
+        path: '{{ target_results_dir }}/tailoring.xml'
+        state: absent
+      become: true
+      when: compliance_host_tailoring | length == 0
+
+    # No module runs an XCCDF evaluation. Exit 0 = all pass, 2 = some rules failed;
+    # both are valid results. The scan reads state only, so it never reports a change.
+    - name: Run the OpenSCAP XCCDF evaluation
+      ansible.builtin.command:
+        argv: >-
+          {{ ['oscap', 'xccdf', 'eval', '--profile', compliance_scan_profile,
+              '--results', target_results_dir ~ '/xccdf-results.xml'] +
+             (['--tailoring-file', target_results_dir ~ '/tailoring.xml']
+              if compliance_host_tailoring | length > 0 else []) +
+             [ssg_datastream_target_path] }}
+      become: true
+      register: compliance_scan_result
+      changed_when: false
+      failed_when: compliance_scan_result.rc not in [0, 2]
+
+    - name: Create the findings directory on the execution node
+      ansible.builtin.file:
+        path: '{{ compliance_results_dir }}/xccdf'
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Fetch the raw XCCDF results to the execution node
+      ansible.builtin.fetch:
+        src: '{{ target_results_dir }}/xccdf-results.xml'
+        dest: '{{ compliance_results_dir }}/xccdf/{{ inventory_hostname }}-xccdf-results.xml'
+        flat: true
+      become: true
+
+  always:
+    - name: Remove the scanner again when this assessment installed it
+      ansible.builtin.package:
+        name: '{{ compliance_scanner_package }}'
+        state: absent
+      become: true
+      when:
+        - compliance_remove_scanner | bool
+        - not compliance_scanner_preinstalled
+
+- name: Normalize the XCCDF results to per-host NDJSON findings
+  autolab.compliance_rhel9_cis_l2.normalize_xccdf:
+    src: '{{ compliance_results_dir }}/xccdf/{{ inventory_hostname }}-xccdf-results.xml'
+    dest: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
+    host: '{{ inventory_hostname }}'
+    datastream: '{{ compliance_ssg_datastream }}'
+    profile_id: '{{ compliance_profile_xccdf_id }}'
+    remediation_playbook: '{{ compliance_ssg_playbook }}'
+    batch_size: '{{ ndjson_batch_size | int }}'
+  delegate_to: localhost
+  become: false
+  register: compliance_normalized
+
+- name: Require the SSG version this job template was registered for
+  ansible.builtin.assert:
+    that:
+      - ssg_version | string == '' or compliance_normalized.ssg_version == ssg_version | string
+    fail_msg: >-
+      The EE carries SSG {{ compliance_normalized.ssg_version }} but this job template
+      expects {{ ssg_version }}. Re-run install.yml after reviewing the new content.
+
+- name: Publish the findings to the persistent results host
+  when: compliance_publish_host | length > 0
+  block:
+    - name: Create the persistent results directory for this run
+      ansible.builtin.file:
+        path: '{{ compliance_publish_dir }}/{{ compliance_resolved_run_id }}'
+        state: directory
+        mode: '0700'
+      delegate_to: '{{ compliance_publish_host }}'
+      run_once: true
+
+    - name: Copy the NDJSON findings to the results host
+      ansible.builtin.copy:
+        src: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
+        dest: >-
+          {{ compliance_publish_dir }}/{{ compliance_resolved_run_id }}/{{
+             inventory_hostname }}-findings.ndjson
+        mode: '0600'
+      delegate_to: '{{ compliance_publish_host }}'
+
+- name: Report the assessment summary to Controller and later workflow nodes
+  ansible.builtin.set_stats:
+    data:
+      compliance_assessment:
+        '{{ inventory_hostname }}':
+          profile: '{{ compliance_profile }}'
+          profile_id: '{{ compliance_profile_xccdf_id }}'
+          evaluated_profile_id: '{{ compliance_scan_profile }}'
+          ssg_version: '{{ compliance_normalized.ssg_version }}'
+          rule_count: '{{ compliance_normalized.rule_count }}'
+          counts: '{{ compliance_normalized.counts }}'
+          run_id: '{{ compliance_resolved_run_id }}'
+          findings: '{{ compliance_results_dir }}/{{ inventory_hostname }}-findings.ndjson'
+          published: >-
+            {{ (compliance_publish_host ~ ':' ~ compliance_publish_dir ~ '/' ~
+                compliance_resolved_run_id ~ '/' ~ inventory_hostname ~ '-findings.ndjson')
+               if compliance_publish_host | length > 0 else '' }}
+    per_host: false
+    aggregate: true
