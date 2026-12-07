@@ -1,0 +1,30 @@
+---
+- name: Install dnf-utils for needs-restarting
+  ansible.builtin.dnf:
+    name: dnf-utils
+    state: present
+  when: not ansible_check_mode
+
+- name: Check whether needs-restarting is available
+  ansible.builtin.stat:
+    path: /usr/bin/needs-restarting
+  register: patching_needs_restarting
+
+# needs-restarting -r: rc 0 = no reboot needed, rc 1 = reboot needed.
+- name: Ask whether a reboot is needed
+  ansible.builtin.command:
+    argv: [needs-restarting, -r]
+  register: patching_reboot_check
+  changed_when: false
+  failed_when: patching_reboot_check.rc > 1
+  check_mode: false
+  when: patching_needs_restarting.stat.exists
+
+- name: Reboot when needed and allowed
+  ansible.builtin.reboot:
+    reboot_timeout: 900
+  register: patching_rebooted
+  when:
+    - not ansible_check_mode
+    - patching_reboot == 'if_required'
+    - patching_reboot_check.rc | default(0) == 1

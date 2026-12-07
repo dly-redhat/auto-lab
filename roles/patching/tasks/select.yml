@@ -1,0 +1,31 @@
+---
+# No module lists advisories by CVE, so dnf runs through command (argv, no shell).
+- name: List advisories that fix the requested CVEs and are not installed yet
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', '--refresh', 'updateinfo', 'list'] + patching_cve_args }}"
+  register: patching_available
+  changed_when: false
+  check_mode: false
+
+- name: Keep the advisory IDs
+  ansible.builtin.set_fact:
+    patching_advisories: "{{ patching_available.stdout_lines | map('split') | map('first')
+                             | select('match', '^RH[SBE]A-') | unique | list }}"
+
+- name: List advisories for these CVEs that are already installed
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', 'updateinfo', 'list', '--installed'] + patching_cve_args }}"
+  register: patching_installed
+  changed_when: false
+  check_mode: false
+  when: patching_advisories | length == 0
+
+- name: Report what this host needs
+  ansible.builtin.debug:
+    msg: "{{ patching_cves | join(', ') }}: {{ 'needs ' ~ patching_advisories | join(', ')
+            if patching_advisories else 'already fixed' if patching_installed.stdout | trim
+            else 'not affected, or Red Hat has no fix yet' }}"
+
+- name: Stop here for this host when it needs no advisory
+  ansible.builtin.meta: end_host
+  when: patching_advisories | length == 0

@@ -1,0 +1,44 @@
+---
+- name: Read the subscription identity
+  ansible.builtin.command:
+    argv: [subscription-manager, identity]
+  register: patching_identity
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: List enabled repositories
+  ansible.builtin.command:
+    argv: [dnf, -q, repolist, --enabled]
+  register: patching_repos
+  changed_when: false
+  check_mode: false
+
+- name: Record services running before patching
+  ansible.builtin.service_facts:
+
+- name: Save the running services and free space
+  ansible.builtin.set_fact:
+    patching_services_before: "{{ ansible_facts.services | dict2items
+                                  | selectattr('value.state', 'equalto', 'running')
+                                  | map(attribute='key') | list }}"
+    # The most specific mount that holds /var or /boot (/ when they are not separate).
+    patching_var_mb: "{{ (ansible_facts.mounts | selectattr('mount', 'in', ['/', '/var'])
+                          | sort(attribute='mount') | last).size_available // 1048576 }}"
+    patching_boot_mb: "{{ (ansible_facts.mounts | selectattr('mount', 'in', ['/', '/boot'])
+                           | sort(attribute='mount') | last).size_available // 1048576 }}"
+
+- name: Require registration, BaseOS and AppStream, and enough free space
+  ansible.builtin.assert:
+    that:
+      - patching_identity.rc == 0
+      - patching_repos.stdout is search('baseos')
+      - patching_repos.stdout is search('appstream')
+      - patching_var_mb | int >= patching_min_var_mb
+      - patching_boot_mb | int >= patching_min_boot_mb
+    fail_msg: >-
+      Pre-check failed, nothing was changed. Registered: {{ patching_identity.rc == 0 }};
+      BaseOS: {{ patching_repos.stdout is search('baseos') }};
+      AppStream: {{ patching_repos.stdout is search('appstream') }};
+      /var {{ patching_var_mb }} MB (need {{ patching_min_var_mb }});
+      /boot {{ patching_boot_mb }} MB (need {{ patching_min_boot_mb }}).
