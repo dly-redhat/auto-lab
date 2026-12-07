@@ -1,0 +1,63 @@
+---
+- name: Confirm no advisory is still missing for the requested CVEs
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', 'updateinfo', 'list'] + patching_cve_args }}"
+  register: patching_remaining
+  changed_when: false
+  failed_when: patching_remaining.stdout_lines | select('match', '^RH[SBE]A-') | list | length > 0
+  when:
+    - patching_cves | length > 0
+    - not ansible_check_mode
+
+- name: Ask whether a reboot is still pending
+  ansible.builtin.command:
+    argv: [needs-restarting, -r]
+  register: patching_pending
+  changed_when: false
+  failed_when: patching_pending.rc > 1
+  check_mode: false
+  when: patching_needs_restarting.stat.exists
+
+- name: Record services running after patching
+  ansible.builtin.service_facts:
+
+- name: Find services that were running before and are not now
+  ansible.builtin.set_fact:
+    patching_services_stopped: "{{ patching_services_before | difference(patching_running) }}"
+  vars:
+    patching_running: "{{ ansible_facts.services | dict2items
+                          | selectattr('value.state', 'equalto', 'running')
+                          | map(attribute='key') | list }}"
+
+- name: Check whether the host is registered with Lightspeed
+  ansible.builtin.stat:
+    path: /etc/insights-client/.registered
+  register: patching_insights
+
+# Uploads fresh data so Lightspeed recounts CVEs; only after something changed.
+- name: Send fresh data to Lightspeed
+  ansible.builtin.command:
+    argv: [insights-client]
+  changed_when: true
+  when:
+    - patching_insights.stat.exists
+    - >-
+      patching_apply_cve is changed or patching_apply_scope is changed
+      or patching_rebooted is changed
+
+- name: Show the summary
+  ansible.builtin.debug:
+    msg:
+      - "Environment: {{ patching_environment }}; change ticket: {{ patching_change_ticket }}"
+      - "CVEs: {{ patching_cves | join(', ') or 'none (scope mode: ' ~ patching_scope ~ ')' }}"
+      - "Advisories {{ 'to apply (preview)' if ansible_check_mode else 'applied' }}:
+         {{ patching_advisories | default(['see dnf output']) | join(', ') }}"
+      - "Rebooted: {{ patching_rebooted is changed }}"
+      - "Reboot pending: {{ 'unknown' if patching_pending is skipped
+                            else patching_pending.rc == 1 }}"
+      - "Services stopped: {{ patching_services_stopped | join(', ') or 'none' }}"
+
+- name: Require every service that was running before to be running again
+  ansible.builtin.assert:
+    that: patching_services_stopped | length == 0
+    fail_msg: "Services stopped after patching: {{ patching_services_stopped | join(', ') }}"

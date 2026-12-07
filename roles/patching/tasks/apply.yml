@@ -1,0 +1,22 @@
+---
+# dnf has no module option for --cve, so CVE mode uses command (argv, no shell).
+# Skipped in check mode; the preview is the advisory list from select.yml.
+- name: Upgrade only the packages that fix the requested CVEs
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-y', 'upgrade'] + patching_cve_args
+              + patching_exclude_packages | map('regex_replace', '^', '--exclude=') | list }}"
+  register: patching_apply_cve
+  changed_when: "'Nothing to do' not in patching_apply_cve.stdout"
+  when:
+    - patching_cves | length > 0
+    - not ansible_check_mode
+
+# Updating to the latest versions is the purpose of scope mode.
+- name: Apply security or all updates (scope mode)  # noqa: package-latest
+  ansible.builtin.dnf:
+    name: '*'
+    state: latest
+    security: "{{ patching_scope == 'security' }}"
+    exclude: "{{ patching_exclude_packages }}"
+  register: patching_apply_scope
+  when: patching_cves | length == 0

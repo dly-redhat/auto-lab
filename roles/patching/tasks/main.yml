@@ -1,0 +1,16 @@
+---
+- name: Find the advisories this host needs for the requested CVEs
+  ansible.builtin.include_tasks: select.yml
+  when: patching_cves | length > 0
+
+- name: Check the host is ready to patch
+  ansible.builtin.include_tasks: precheck.yml
+
+- name: Apply the updates
+  ansible.builtin.include_tasks: apply.yml
+
+- name: Reboot if required
+  ansible.builtin.include_tasks: reboot.yml
+
+- name: Check the result
+  ansible.builtin.include_tasks: postcheck.yml
