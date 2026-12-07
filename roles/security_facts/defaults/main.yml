@@ -24,6 +24,17 @@ security_facts_cve_buckets:
   - { name: known_exploit, query: 'known_exploit=true' }
   - { name: exploit_with_fix, query: 'known_exploit=true&advisory_available=true' }
 
+# "CVEs ready to patch" list: the top N per severity, one API call per severity so the
+# dashboard's Critical and Important toggles each get a full list. Sorted by CVSS here
+# (known_exploit is not a valid sort column); the role then puts known exploits first.
+security_facts_cve_list_size: 15
+security_facts_cve_list_params: 'sort=-cvss_score&page_size={{ security_facts_cve_list_size }}'
+security_facts_cve_list_queries:
+  - name: critical
+    query: 'advisory_available=true&impact=7&{{ security_facts_cve_list_params }}'
+  - name: important
+    query: 'advisory_available=true&impact=5&{{ security_facts_cve_list_params }}'
+
 # Red Hat impact codes to names
 security_facts_impact_names: { 7: Critical, 5: Important, 4: Moderate, 2: Low }
 

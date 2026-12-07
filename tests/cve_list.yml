@@ -1,0 +1,149 @@
+---
+# Fixture test for the "CVEs ready to patch" list: no Lightspeed calls, no managed hosts.
+# Records are shaped like the vulnerability API v1 /systems/{id}/cves response.
+- name: Verify the fixable CVE list ordering and fields, and render the dashboard
+  hosts: localhost
+  gather_facts: false
+  vars:
+    cve_test_pages:
+      results:
+        - item: {name: critical}
+          json:
+            data:
+              - id: CVE-2026-0001
+                attributes:
+                  synopsis: CVE-2026-0001
+                  impact: Critical
+                  cvss3_score: '9.800'
+                  cvss2_score: null
+                  known_exploit: false
+                  advisories_list: [RHBA-2026:1, RHSA-2026:2]
+                  public_date: '2026-04-07T15:52:00+00:00'
+              - id: CVE-2026-0002
+                attributes:
+                  synopsis: CVE-2026-0002
+                  impact: Critical
+                  cvss3_score: null
+                  cvss2_score: '7.500'
+                  known_exploit: false
+                  advisories_list: []
+                  public_date: '2026-01-02T00:00:00+00:00'
+        - item: {name: important}
+          json:
+            data:
+              - id: CVE-2026-0003
+                attributes:
+                  synopsis: CVE-2026-0003
+                  impact: Important
+                  cvss3_score: '5.300'
+                  cvss2_score: null
+                  known_exploit: true
+                  advisories_list: [RHSA-2026:3]
+                  public_date: '2026-02-03T00:00:00+00:00'
+              - id: CVE-2026-0004
+                attributes:
+                  synopsis: CVE-2026-0004
+                  impact: Important
+                  cvss3_score: null
+                  cvss2_score: null
+                  known_exploit: false
+                  advisories_list: null
+                  public_date: null
+              - id: CVE-2026-0005
+                attributes:
+                  synopsis: CVE-2026-0005
+                  impact: Important
+                  cvss3_score: '8.100'
+                  cvss2_score: null
+                  known_exploit: false
+                  advisories_list: [RHSA-2026:5]
+                  public_date: '2026-03-04T00:00:00+00:00'
+  tasks:
+    - name: Build the list from fixture pages
+      ansible.builtin.include_role:
+        name: security_facts
+        tasks_from: fixable_cves.yml
+      vars:
+        security_facts_cve_list_pages: '{{ cve_test_pages }}'
+
+    - name: Check order (exploit, then Critical, then CVSS) and fields
+      ansible.builtin.assert:
+        that:
+          - security_facts_fixable_cves | map(attribute='cve') | list ==
+            ['CVE-2026-0003', 'CVE-2026-0001', 'CVE-2026-0002', 'CVE-2026-0005', 'CVE-2026-0004']
+          - security_facts_fixable_cves[0].known_exploit is sameas true
+          - security_facts_fixable_cves[0].severity == 'Important'
+          - security_facts_fixable_cves[1].cvss == 9.8
+          - security_facts_fixable_cves[1].advisory == 'RHSA-2026:2, RHBA-2026:1'
+          - security_facts_fixable_cves[1].published == '2026-04-07'
+          - security_facts_fixable_cves[2].cvss == 7.5
+          - "'advisory' not in security_facts_fixable_cves[2]"
+          - "'cvss' not in security_facts_fixable_cves[4]"
+          - "'published' not in security_facts_fixable_cves[4]"
+          - >-
+            security_facts_fixable_cves | map('list') | flatten |
+            select('match', 'sort_') | list == []
+        fail_msg: '{{ security_facts_fixable_cves | to_json }}'
+
+    - name: Create a disposable dashboard destination
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: auto_lab_cve_list_
+      register: cve_test_directory
+
+    - name: Render and check the dashboard
+      block:
+        - name: Render the dashboard template with two fixture records
+          ansible.builtin.template:
+            src: ../roles/security_dashboard/templates/dashboard.html.j2
+            dest: '{{ cve_test_directory.path }}/dashboard.html'
+            mode: '0600'
+          vars:
+            security_dashboard_title: Security Dashboard
+            security_dashboard_generated: '2026-12-06 00:00 UTC'
+            security_dashboard_demo_banner: true
+            cve_test_base:
+              os: RedHat 9.6
+              fqdn: host.example.test
+              ip: 192.0.2.10
+              kernel: 5.14.0-570.el9.x86_64
+              last_package_change_date: '2026-12-01'
+              days_since_package_change: '5'
+              lightspeed_last_evaluation: '2026-12-06T00:00:00+00:00'
+              fixable_moderate: 1
+              fixable_low: 0
+              no_fix_critical_important: 0
+              known_exploit_cves:
+                - {cve: CVE-2026-0003, severity: Important, fix: true, host: fixture-a}
+            security_dashboard_records:
+              - "{{ cve_test_base | combine({'hostname': 'fixture-a', 'fixable_critical': 2,
+                    'fixable_important': 20, 'fixable_total': 23, 'patch_now': 22,
+                    'known_exploit': 1, 'exploit_with_fix': 1, 'exploit_no_fix': 0,
+                    'fixable_cves': security_facts_fixable_cves}) }}"
+              - "{{ cve_test_base | combine({'hostname': 'fixture-b', 'fixable_critical': 0,
+                    'fixable_important': 0, 'fixable_total': 1, 'patch_now': 0,
+                    'known_exploit': 0, 'exploit_with_fix': 0, 'exploit_no_fix': 0,
+                    'known_exploit_cves': [], 'fixable_cves': []}) }}"
+
+        - name: Read the rendered dashboard
+          ansible.builtin.slurp:
+            src: '{{ cve_test_directory.path }}/dashboard.html'
+          register: cve_test_html
+
+        - name: Check the CVE list, toggle data and "showing top N" note
+          ansible.builtin.assert:
+            that:
+              - "'value=\"CVE-2026-0003\"' in cve_test_dashboard"
+              - "'data-sev=\"Critical\"' in cve_test_dashboard"
+              - "'data-sev=\"Important\"' in cve_test_dashboard"
+              - "'RHSA-2026:2, RHBA-2026:1' in cve_test_dashboard"
+              - "'Showing the top 5 of 22' in cve_test_dashboard"
+              - "'Nothing to patch now on this system.' in cve_test_dashboard"
+              - "'Demo environment' in cve_test_dashboard"
+          vars:
+            cve_test_dashboard: '{{ cve_test_html.content | b64decode }}'
+      always:
+        - name: Remove the disposable dashboard destination
+          ansible.builtin.file:
+            path: '{{ cve_test_directory.path }}'
+            state: absent

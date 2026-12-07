@@ -7,8 +7,11 @@
     body:
       grant_type: client_credentials
       scope: api.console
-      client_id: "{{ security_facts_lightspeed_client_id }}"
-      client_secret: "{{ security_facts_lightspeed_client_secret }}"
+    # HTTP Basic client authentication: Red Hat SSO rejects this service account's
+    # credentials in the form body (401 unauthorized_client) but accepts them here.
+    url_username: "{{ security_facts_lightspeed_client_id }}"
+    url_password: "{{ security_facts_lightspeed_client_secret }}"
+    force_basic_auth: true
   register: security_facts_token
   delegate_to: localhost
   run_once: true
@@ -122,6 +125,29 @@
   loop_control:
     label: "{{ item.attributes.synopsis | default(item.id) }}"
 
+- name: List the top fixable CVEs per severity (one call each)
+  ansible.builtin.uri:
+    url: "{{ security_facts_cves_url }}?{{ item.query }}"
+    headers:
+      Authorization: "Bearer {{ security_facts_token.json.access_token }}"
+    timeout: "{{ security_facts_api_timeout }}"
+  vars:
+    security_facts_cves_url: >-
+      {{ security_facts_vulnerability_api }}/systems/{{ security_facts_vuln_matches[0].id }}/cves
+  loop: "{{ security_facts_cve_list_queries }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: security_facts_cve_list_pages
+  retries: "{{ security_facts_api_retries }}"
+  delay: 10
+  until: security_facts_cve_list_pages is succeeded
+  delegate_to: localhost
+  check_mode: false
+  no_log: true
+
+- name: Build the "CVEs ready to patch" list
+  ansible.builtin.include_tasks: fixable_cves.yml
+
 - name: Add the CVE picture to the security record
   ansible.builtin.set_fact:
     security_facts_record: >-
@@ -141,5 +167,6 @@
            'known_exploit': security_facts_cve.known_exploit,
            'exploit_with_fix': security_facts_cve.exploit_with_fix,
            'exploit_no_fix': security_facts_cve.known_exploit - security_facts_cve.exploit_with_fix,
-           'known_exploit_cves': security_facts_exploits
+           'known_exploit_cves': security_facts_exploits,
+           'fixable_cves': security_facts_fixable_cves
          }) }}
