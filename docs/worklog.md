@@ -156,3 +156,77 @@ copy of this file; the copies merge by concatenation.)
   passed. `yamllint` clean on the test; `ansible-lint --offline` (dev-tools v26.8.0): no
   findings in the changed files; 32 findings remain in untouched files.
 - Step 5: one commit, pushed by Claude at the user's request.
+
+## 2026-12-09 — Patch report for the CVE patching demo (branch `patching/report`)
+
+- Branch (Mac): `git fetch`; `patching/report` from origin/main (f6b94ef), clean.
+- Template: `~/Downloads/patch_report.html.j2` (the only copy) copied unchanged to
+  `roles/patch_report/templates/patch_report.html.j2` (`cmp`: identical). It reads
+  `packages_changed` and `rebooted` without defaults, so every record carries them.
+- Step 1, `roles/patching` (variable names, survey and behaviour unchanged):
+  - `record.yml` starts `patching_report_record` first; `select.yml` stores the skip
+    reason before `end_host` (the "Report what this host needs" message is unchanged).
+  - `precheck.yml` adds the five pre-checks to the record before its assert.
+  - New `collect.yml` (read-only, runs in check mode): `dnf updateinfo info` + filter
+    (advisory ID, severity, CVEs), `package_facts` before, and in check mode
+    `dnf check-update` + filter (rc 100 = updates) for the planned packages.
+  - `reboot.yml` re-reads the running kernel after a reboot.
+  - `postcheck.yml`: `package_facts` after (run mode), then the record is finished
+    (result, packages changed, installed packages, kernel, reboot, post-checks) before
+    the asserts. The "no advisory still missing" check moved from `failed_when` to its
+    own assert after the summary, so it is recorded first; same outcome.
+  - New derived defaults: `patching_filter_args` (CVE args, `--security`, or none),
+    `patching_installed_nvra` / `patching_rpms` (from `package_facts`).
+- Step 2, `playbooks/patch_servers.yml` play 2: the role runs in block/rescue. A failure
+  is recorded as `failed` with "<task>: <message>" (200 characters at most) instead of
+  ending the run. Later hosts get a `skipped` record, "stopped after an earlier failure",
+  and `end_host` before patching. `serial: 1` and `max_fail_percentage: 0` stay as they
+  were (an unreachable host still ends the run, without a report).
+- Step 3: new role `roles/patch_report`, run by play 3 on localhost. It loads
+  `roles/security_dashboard/defaults/main.yml` through `vars_files` for the report host,
+  folder and port. It writes `<job id>/patch.html` on rhel_standard in check mode too,
+  prints the file and a `http://localhost:<port>/<job id>/patch.html` tunnel link (no
+  IP), and records `patch_report_location` with `set_stats`. Play 3 then fails the job if
+  any record is `failed`.
+- Step 4 (Mac, Navigator, no managed hosts contacted):
+  - New fixture test `tests/patch_report.yml` runs the real role against `add_host`
+    fixture hosts, rendering to localhost. Preview (in a `check_mode: true` block, which
+    proves the file is still written) with preview and skipped rows; applied with
+    patched, skipped and failed rows. It checks titles, banners, advisory, package
+    versions, kernel arrow, reboot time, failure reason, inventory highlight, and no
+    IPv4 address. Passed in `localhost/ee-supported-rhel9:auto-lab-pinned`
+    (ansible-core 2.16.19). `tests/cve_list.yml` still passes.
+  - The parsing expressions were run in the EE (temporary playbook, deleted) on sample
+    `dnf updateinfo info` and `dnf check-update` output: advisory ID, severity and CVEs;
+    a wrapped long package name; an epoch stripped; the "Obsoleting Packages" section
+    ignored; a second kernel reported with the previous kernel as "before". The real dnf
+    output format is confirmed only by the check-mode run on the guests.
+  - Syntax check passed for `playbooks/patch_servers.yml` and the test. `yamllint`
+    clean; `ansible-lint --offline` (dev-tools v26.8.0, production profile) on both
+    roles, the playbook and the test: 0 findings.
+- Step 4a (user-run, sudo on M5): both guests reverted to `pre-patch-demo` and running;
+  `insights-client` upload succeeded on both.
+- Step 4b [CHECK] (user-run, check mode): dev, CVE-2026-96512. rhel_exception `changed=0`
+  (ok=34, skipped=12); localhost `changed=2` (report directory and file on rhel_standard,
+  written in check mode as intended). The preview report rendered correctly:
+  RHSA-2026:75571 (Important, CVE-2026-96512); sudo 1.9.17p2-3.el9_8 -> 1.9.17p2-4.el9_9.3;
+  all five pre-checks passed. This confirms the real `dnf updateinfo info` and
+  `dnf check-update` output parse as expected.
+- Step 4c [CHECK] (user-run, real run): dev, CVE-2026-96512. rhel_exception `changed=2`,
+  `failed=0`; localhost `changed=2`. Patch report (`local-20261209T150625Z`; preview was
+  `local-20261209T150227Z`) correct: sudo 1.9.17p2-3.el9_8 -> 1.9.17p2-4.el9_9.3, reboot
+  not needed, all pre- and post-checks passed, sudo highlighted in the installed list.
+- Step 4d [CHECK] (user-run, real run): prod, CVE-2014-0160 (no RHEL 9 advisory).
+  rhel_standard `changed=0` (stopped after select), localhost `changed=2`, the "any host
+  failed" assert passed. Claude read the rendered report on rhel_standard (read-only
+  ad-hoc `grep`, no become): "Patch report", prod, CVE-2014-0160; hosts checked 1,
+  patched 0, skipped 1, failed 0, advisories 0, packages 0; the Skipped chip with "not
+  affected, or Red Hat has no fix yet" in the table and the details panel.
+- Not verified on real hosts: a failed host and the "stopped after an earlier failure"
+  row (the fixture test covers how they render), a reboot in the report (kernel
+  arrow, reboot time), and anything in AAP (`awx_job_id`, `awx_user_name`).
+- Step 5 (Mac): `docs/patching-demo.md`: the report in the pieces table; the demo script
+  opens the preview report before approving and the patch report after Patch apply; what
+  a failure looks like. Relative links checked. Three commits (patching role and
+  playbook; patch_report role, template and test; docs and worklog), pushed by Claude at
+  the user's request.

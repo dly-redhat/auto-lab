@@ -2,12 +2,14 @@
 
 From the security dashboard, pick CVEs and launch one AAP workflow. AAP previews the
 change in check mode and waits for approval. It then patches only the hosts in the chosen
-environment that need a fix for those CVEs, and reruns the dashboard.
+environment that need a fix for those CVEs, and reruns the dashboard. The preview and the
+apply job each write an HTML patch report: what will be patched, then what was patched.
 
 | Piece | Where |
 | --- | --- |
 | Playbook | `playbooks/patch_servers.yml`: play 1 validates the survey, play 2 patches |
-| Role | `roles/patching`: select, precheck, apply, reboot, postcheck ([README](../roles/patching/README.md)) |
+| Role | `roles/patching`: record, select, precheck, collect, apply, reboot, postcheck ([README](../roles/patching/README.md)) |
+| Report | `roles/patch_report` (play 3): `/var/tmp/auto-lab-reports/<job id>/patch.html` on rhel_standard, next to the dashboards ([README](../roles/patch_report/README.md)) |
 | Hosts | Inventory groups `patch_eligible` intersected with `env_dev` / `env_test` / `env_prod` |
 
 Lab mapping: `env_dev` = rhel_exception, `env_prod` = rhel_standard. `env_test` is
@@ -109,23 +111,43 @@ Then turn on **Survey enabled**.
    - each host's `<CVEs>: needs RHSA-…` line;
    - the prechecks;
    - the summary "Advisories to apply (preview)";
-   - `changed=0`, since check mode changes nothing.
-5. **Approve**: **Automation Execution → Workflow approvals →** select the request →
+   - `changed=0` on the managed hosts, since check mode changes nothing. Only the report
+     file is written, on the report host.
+5. **Preview report**: open the link from the job's last lines,
+   `http://localhost:8080/<preview job id>/patch.html` through the report tunnel. Show:
+   - the blue "Preview (check mode)" banner;
+   - "Will be patched" and "Skipped" counts;
+   - each host's advisories, and the packages with their installed and new versions;
+   - the pre-checks.
+   This is what the approver signs off.
+6. **Approve**: **Automation Execution → Workflow approvals →** select the request →
    **Approve**. An approver can also reject it, or it times out after 30 minutes.
-6. **Apply**: open `Patch apply`. Show the dnf upgrade, the reboot decision, the
+7. **Apply**: open `Patch apply`. Show the dnf upgrade, the reboot decision, the
    postcheck, and the summary (advisories applied, rebooted, services stopped: none).
-7. **New dashboard**: open the `Veolia | Security report` job at the end of the workflow
+8. **Patch report**: open the link from the `Patch apply` job (`<apply job id>/patch.html`).
+   Show:
+   - packages before and after;
+   - the kernel change and reboot time, if any;
+   - the pre- and post-checks;
+   - the installed-package list with the updated rows highlighted.
+   **Export to PDF** attaches it to the change ticket.
+9. **New dashboard**: open the `Veolia | Security report` job at the end of the workflow
    and its link. The patched CVEs should be gone from rhel-exception's list.
    - Lightspeed can take a few minutes to recount after the upload. If the numbers
      haven't moved, rerun `Veolia | Security report` a few minutes later.
-8. **Prod**: launch the workflow again with environment `prod` and the same CVEs. Only
-   rhel_standard is in scope. It is patched if it needs the fix, or stops with
-   "already fixed" / "not affected, or Red Hat has no fix yet".
-9. Optional: launch with environment `test`. `Patch preview` fails in play 1 with
-   "No eligible hosts in test" and nothing is touched.
+10. **Prod**: launch the workflow again with environment `prod` and the same CVEs. Only
+    rhel_standard is in scope. It is patched if it needs the fix, or stops with
+    "already fixed" / "not affected, or Red Hat has no fix yet". It then shows as a
+    "Skipped" row with that reason in both reports.
+11. Optional: launch with environment `test`. `Patch preview` fails in play 1 with
+    "No eligible hosts in test" and nothing is touched.
 
 Repeating a run with the same CVEs is safe: the host reports "already fixed" and the
-job shows `changed=0`.
+job shows `changed=0` on the managed hosts.
+
+If a host fails (a pre-check, the upgrade, or a post-check), it is recorded as "Failed"
+with the reason. Hosts after it are not patched and show "stopped after an earlier
+failure". The report is still written, and then the job fails.
 
 ## Reset between rehearsals
 
