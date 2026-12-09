@@ -1,0 +1,133 @@
+---
+# Fixture test for roles/patch_report: no managed hosts, no dnf. Renders the report on
+# localhost for a preview run and an applied run and checks what each must show.
+- name: Render the patch report from fixture records
+  hosts: localhost
+  gather_facts: false
+  vars:
+    patch_test_base:
+      fqdn: host.example.test
+      os: RedHat 9.6
+      skip_reason: ''
+      fail_reason: ''
+      advisories: []
+      packages_planned: []
+      packages_changed: []
+      installed_packages: []
+      kernel_before: 5.14.0-570.el9.x86_64
+      kernel_after: ''
+      rebooted: false
+      reboot_seconds: ''
+      reboot_pending: false
+      checks: []
+    patch_test_advisory: {id: RHSA-2026:75571, severity: Important, cves: [CVE-2026-96512]}
+    patch_test_sudo: {name: sudo, arch: x86_64, before: 1.9.5p2-10.el9, after: 1.9.5p2-11.el9}
+    patch_test_installed:
+      - {name: sudo, version: 1.9.5p2-11.el9, arch: x86_64}
+      - {name: bash, version: 5.1.8-9.el9, arch: x86_64}
+    patch_test_checks:
+      - {name: Registered with Red Hat, ok: true, detail: ''}
+      - {name: Free space for /var, ok: true, detail: 9000 MB, need 2048}
+    patch_test_records:
+      preview: "{{ patch_test_base | combine({'hostname': 'fixture-preview', 'result': 'preview',
+                   'advisories': [patch_test_advisory], 'checks': patch_test_checks,
+                   'packages_planned': [patch_test_sudo]}) }}"
+      patched: "{{ patch_test_base | combine({'hostname': 'fixture-patched', 'result': 'patched',
+                   'advisories': [patch_test_advisory], 'rebooted': true, 'reboot_seconds': 42,
+                   'kernel_after': '5.14.0-611.el9.x86_64',
+                   'checks': patch_test_checks + [{'name': 'Fresh data sent to Lightspeed',
+                                                   'ok': none, 'detail': 'not registered'}],
+                   'packages_changed': [patch_test_sudo],
+                   'installed_packages': patch_test_installed}) }}"
+      skipped: "{{ patch_test_base | combine({'hostname': 'fixture-skipped', 'result': 'skipped',
+                   'skip_reason': 'already fixed'}) }}"
+      failed: "{{ patch_test_base | combine({'hostname': 'fixture-failed', 'result': 'failed',
+                   'fail_reason': 'Require registration: Pre-check failed, nothing was changed.',
+                   'checks': [{'name': 'Registered with Red Hat', 'ok': false, 'detail': ''}]}) }}"
+  tasks:
+    - name: Add one fixture host per record
+      ansible.builtin.add_host:
+        name: "fixture_{{ item }}"
+        patching_report_record: "{{ patch_test_records[item] }}"
+      loop: [preview, patched, skipped, failed]
+
+    - name: Create a disposable report folder
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: auto_lab_patch_report_
+      register: patch_test_directory
+
+    - name: Render and check both reports
+      vars:
+        security_dashboard_report_host: localhost
+        security_dashboard_directory: "{{ patch_test_directory.path }}"
+        security_dashboard_web_port: 8080
+        patch_report_environment: dev
+        patch_report_change_ticket: CHG0012345
+        patch_report_cves: [CVE-2026-96512]
+        patch_report_reboot_choice: 'yes'
+        awx_job_id: 4242
+        awx_user_name: fixture-user
+      block:
+        # The role must write the report in check mode too; this block proves it.
+        - name: Render the preview report in check mode (preview and skipped hosts)
+          check_mode: true
+          block:
+            - name: Run the patch_report role for a preview
+              ansible.builtin.include_role:
+                name: patch_report
+              vars:
+                patch_report_mode: preview
+                patch_report_hosts: [fixture_preview, fixture_skipped]
+
+        - name: Read the preview report
+          ansible.builtin.slurp:
+            src: "{{ patch_test_directory.path }}/4242/patch.html"
+          register: patch_test_preview
+
+        - name: Check the preview report
+          ansible.builtin.assert:
+            that:
+              - "'<h1>Patch preview</h1>' in patch_test_html"
+              - "'nothing has been changed yet' in patch_test_html"
+              - "'Will be patched' in patch_test_html"
+              - "'RHSA-2026:75571' in patch_test_html"
+              - "'1.9.5p2-11.el9' in patch_test_html"
+              - "'already fixed' in patch_test_html"
+              - "'fixture-user' in patch_test_html"
+              - "'fixture-patched' not in patch_test_html"
+              - patch_test_html is not search('(^|[^0-9.])[0-9]{1,3}([.][0-9]{1,3}){3}($|[^0-9.])')
+          vars:
+            patch_test_html: "{{ patch_test_preview.content | b64decode }}"
+
+        - name: Render the applied report (patched, skipped and failed hosts)
+          ansible.builtin.include_role:
+            name: patch_report
+          vars:
+            patch_report_hosts: [fixture_patched, fixture_skipped, fixture_failed]
+
+        - name: Read the applied report
+          ansible.builtin.slurp:
+            src: "{{ patch_test_directory.path }}/4242/patch.html"
+          register: patch_test_applied
+
+        - name: Check the applied report
+          ansible.builtin.assert:
+            that:
+              - "'<h1>Patch report</h1>' in patch_test_html"
+              - "'nothing has been changed yet' not in patch_test_html"
+              - "'back in 42 s' in patch_test_html"
+              - "'5.14.0-611.el9.x86_64' in patch_test_html"
+              - "'Pre-check failed, nothing was changed.' in patch_test_html"
+              - "'1 failed' in patch_test_html"
+              - "'All installed packages after patching' in patch_test_html"
+              - "'tr class=\"invrow changed\"' in patch_test_html"
+              - "'already fixed' in patch_test_html"
+              - patch_test_html is not search('(^|[^0-9.])[0-9]{1,3}([.][0-9]{1,3}){3}($|[^0-9.])')
+          vars:
+            patch_test_html: "{{ patch_test_applied.content | b64decode }}"
+      always:
+        - name: Remove the disposable report folder
+          ansible.builtin.file:
+            path: "{{ patch_test_directory.path }}"
+            state: absent

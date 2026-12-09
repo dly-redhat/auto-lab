@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{% set m = patch_report_meta %}
+{% set recs = patch_report_records | sort(attribute='hostname') %}
+{% set preview = m.mode == 'preview' %}
+<title>{{ 'Patch preview' if preview else 'Patch report' }} · {{ m.change_ticket }}</title>
+<style>
+  :root { --ink:#151515; --muted:#6a6e73; --line:#e4e6e9; --bg:#f5f6f8; --card:#fff;
+          --crit:#a30000; --imp:#b85c00; --accent:#ee0000; --ok:#2a6224; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font-family:"Red Hat Text",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif; font-size:14px; }
+  .wrap { max-width:1180px; margin:0 auto; padding:36px 32px 48px; }
+  .banner { background:#fdefdc; color:#8f4700; border:1px solid #f3cf9b; border-radius:8px; padding:7px 14px;
+            font-size:12px; font-weight:700; margin-bottom:18px; }
+  .banner.preview { background:#e7f0fb; color:#0b4f9c; border-color:#b9d3f2; }
+  .top { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; border-bottom:3px solid var(--accent); padding-bottom:18px; }
+  h1 { font-family:"Red Hat Display",-apple-system,Helvetica,Arial,sans-serif; font-size:30px; font-weight:700; margin:0; }
+  h2 { font-size:15px; font-weight:700; margin:0 0 4px; }
+  .meta { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:13px; color:var(--muted); margin-top:8px; }
+  .meta b { color:var(--ink); font-weight:600; }
+  .pdf { font:inherit; font-size:13px; font-weight:600; color:var(--ink); background:var(--card);
+         border:1px solid #c7c9cc; border-radius:8px; padding:8px 16px; cursor:pointer; white-space:nowrap; }
+  .pdf:hover { background:#eef0f2; }
+  .kpis { display:grid; grid-template-columns:repeat(6,1fr); gap:14px; margin:26px 0 22px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  .kpi .k { font-size:13px; color:var(--muted); font-weight:600; }
+  .kpi .v { font-family:"Red Hat Display",-apple-system,Helvetica,Arial,sans-serif; font-size:30px; font-weight:700; line-height:1.15; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .v.good { color:var(--ok); } .v.warn { color:#8f4700; } .v.bad { color:var(--crit); }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px 22px; margin-bottom:16px; }
+  .hint { font-size:12px; color:var(--muted); margin:0 0 14px; }
+  table { width:100%; border-collapse:collapse; }
+  th { text-align:left; font-size:12px; font-weight:600; color:var(--muted); padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:10px; border-bottom:1px solid var(--line); vertical-align:top; font-variant-numeric:tabular-nums; }
+  tr:last-child td { border-bottom:0; }
+  td.n, th.n { text-align:right; }
+  .host { font-weight:700; white-space:nowrap; } .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .mono { font-family:"Red Hat Mono",ui-monospace,Menlo,monospace; font-size:12.5px; }
+  .arrow { color:var(--muted); padding:0 4px; }
+  a { color:#0b4f9c; text-decoration:none; } a:hover { text-decoration:underline; }
+  .new { font-weight:700; }
+  .chip { display:inline-block; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap; }
+  .chip.green { background:#e6f2e3; color:#2a6224; } .chip.amber { background:#fdefdc; color:#8f4700; }
+  .chip.red { background:#fbe7e5; color:#a30000; } .chip.grey { background:#eef0f2; color:var(--muted); }
+  .chip.blue { background:#e7f0fb; color:#0b4f9c; }
+  .sev { font-weight:600; } .sev.Critical { color:var(--crit); } .sev.Important { color:var(--imp); }
+  details.hostd { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:12px; }
+  details.hostd > summary { list-style:none; cursor:pointer; padding:14px 20px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  details.hostd > summary::-webkit-details-marker { display:none; }
+  details.hostd > summary::before { content:"\25B8"; color:var(--muted); }
+  details.hostd[open] > summary::before { content:"\25BE"; }
+  .inner { padding:0 20px 16px; }
+  .st { font-size:13px; font-weight:700; margin:18px 0 6px; }
+  .checks { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:6px 18px; }
+  .check { display:flex; gap:8px; align-items:baseline; }
+  .ok { color:var(--ok); font-weight:700; } .bad { color:var(--crit); font-weight:700; } .na { color:var(--muted); }
+  .note { color:var(--muted); font-size:13px; }
+  .inv-tools { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:6px; }
+  .inv-tools input { border:1px solid var(--line); border-radius:6px; padding:6px 10px; font:inherit; width:260px; }
+  .inv-scroll { max-height:320px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .inv-scroll th { position:sticky; top:0; background:var(--card); }
+  tr.changed td { background:#f3f8ff; }
+  footer { margin-top:18px; font-size:12px; color:var(--muted); line-height:1.6; }
+  @media (max-width:900px) { .kpis { grid-template-columns:repeat(3,1fr); } }
+  @media print {
+    @page { size: landscape; margin: 10mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { background:#fff; }
+    .wrap { max-width:none; padding:0; }
+    .pdf, .inv-tools input, .inventory { display:none; }
+    details.hostd > .inner { display:block; }
+    .kpi, .panel, details.hostd, tr { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+{% if patch_report_demo_banner | default(true) | bool %}
+  <div class="banner">Demo environment: lab systems, not production data</div>
+{% endif %}
+{% if preview %}
+  <div class="banner preview">Preview (check mode): nothing has been changed yet. This shows what will be patched once the change is approved.</div>
+{% endif %}
+
+  <div class="top">
+    <div>
+      <h1>{{ 'Patch preview' if preview else 'Patch report' }}</h1>
+      <div class="meta">
+        <span>Change <b>{{ m.change_ticket }}</b></span>
+        <span>Environment <b>{{ m.environment }}</b></span>
+        <span>{% if m.cves %}CVEs <b>{{ m.cves | join(', ') }}</b>{% else %}Scope <b>{{ m.scope | default('security') }} updates</b>{% endif %}</span>
+        <span>Reboot <b>{{ 'if required' if m.reboot_choice == 'yes' else 'not allowed' }}</b></span>
+        <span>AAP job <b>{{ m.job_id }}</b></span>
+{% if m.launched_by | default('') %}        <span>Launched by <b>{{ m.launched_by }}</b></span>
+{% endif %}
+        <span>Generated <b>{{ m.generated }}</b></span>
+      </div>
+    </div>
+    <button class="pdf" type="button" onclick="window.print()">Export to PDF</button>
+  </div>
+
+{% set n_patched = recs | selectattr('result', 'equalto', 'patched') | list | length %}
+{% set n_preview = recs | selectattr('result', 'equalto', 'preview') | list | length %}
+{% set n_skipped = recs | selectattr('result', 'equalto', 'skipped') | list | length %}
+{% set n_failed = recs | selectattr('result', 'equalto', 'failed') | list | length %}
+{% set n_pkgs = recs | map(attribute='packages_changed') | map('length') | sum %}
+{% set n_adv = recs | map(attribute='advisories') | flatten | map(attribute='id') | unique | list | length %}
+{% set n_reboot = recs | selectattr('rebooted') | list | length %}
+  <div class="kpis">
+    <div class="kpi"><div class="k">Hosts checked</div><div class="v">{{ recs | length }}</div></div>
+{% if preview %}
+    <div class="kpi"><div class="k">Will be patched</div><div class="v warn">{{ n_preview }}</div></div>
+{% else %}
+    <div class="kpi"><div class="k">Patched</div><div class="v good">{{ n_patched }}</div></div>
+{% endif %}
+    <div class="kpi"><div class="k">Skipped</div><div class="v">{{ n_skipped }}</div></div>
+    <div class="kpi"><div class="k">Failed</div><div class="v {{ 'bad' if n_failed else 'good' }}">{{ n_failed }}</div></div>
+    <div class="kpi"><div class="k">Advisories {{ 'to apply' if preview else 'applied' }}</div><div class="v">{{ n_adv }}</div></div>
+{% if preview %}
+    <div class="kpi"><div class="k">Packages to update</div><div class="v">{{ recs | map(attribute='packages_planned') | map('default', []) | map('length') | sum }}</div></div>
+{% else %}
+    <div class="kpi"><div class="k">Packages updated</div><div class="v">{{ n_pkgs }}</div><div class="sub">{{ n_reboot }} host(s) rebooted</div></div>
+{% endif %}
+  </div>
+
+  <div class="panel">
+    <h2>Hosts</h2>
+    <p class="hint">One row per host in the {{ m.environment }} environment</p>
+    <table>
+      <tr>
+        <th>Host</th><th>OS</th><th>Result</th><th>Advisories</th><th class="n">Packages</th>
+        <th>Kernel</th><th>Reboot</th><th>Post-checks</th>
+      </tr>
+{% for r in recs %}
+{% set failed_checks = r.checks | default([]) | rejectattr('ok', 'none') | rejectattr('ok') | list %}
+      <tr>
+        <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn | default('') }}</div></td>
+        <td>{{ r.os | replace('RedHat', 'RHEL') }}</td>
+        <td>
+{% if r.result == 'patched' %}<span class="chip green">Patched</span>
+{% elif r.result == 'preview' %}<span class="chip blue">Will be patched</span>
+{% elif r.result == 'failed' %}<span class="chip red">Failed</span>
+{% else %}<span class="chip grey">Skipped</span>{% endif %}
+          {% if r.result == 'skipped' and r.skip_reason | default('') %}<div class="sub">{{ r.skip_reason }}</div>{% endif %}
+          {% if r.result == 'failed' and r.fail_reason | default('') %}<div class="sub">{{ r.fail_reason }}</div>{% endif %}
+        </td>
+        <td>
+{% for sev, advs in r.advisories | default([]) | groupby('severity') %}
+          <span class="sev {{ sev }}">{{ advs | length }} {{ sev }}</span>{% if not loop.last %}<br>{% endif %}
+{% else %}<span class="note">none</span>{% endfor %}
+        </td>
+        <td class="n">{{ (r.packages_planned | default([]) | length) if r.result == 'preview' else (r.packages_changed | default([]) | length) }}</td>
+        <td class="mono">{% if r.kernel_after | default('') and r.kernel_after != r.kernel_before %}{{ r.kernel_before }}<span class="arrow">&rarr;</span><span class="new">{{ r.kernel_after }}</span>{% else %}{{ r.kernel_before }}{% endif %}</td>
+        <td>
+{% if r.result == 'preview' %}<span class="chip grey">After patching</span><div class="sub">{{ 'if required' if m.reboot_choice == 'yes' else 'not allowed' }}</div>
+{% elif r.rebooted | default(false) %}<span class="chip amber">Rebooted</span>{% if r.reboot_seconds | default('') %}<div class="sub">back in {{ r.reboot_seconds }} s</div>{% endif %}
+{% elif r.reboot_pending | default(false) %}<span class="chip red">Reboot pending</span>
+{% else %}<span class="chip grey">Not needed</span>{% endif %}
+        </td>
+        <td>
+{% if r.result in ['skipped', 'preview'] %}<span class="note">Not run</span>
+{% elif failed_checks %}<span class="bad">&#10008; {{ failed_checks | length }} failed</span>
+{% else %}<span class="ok">&#10004; All passed</span>{% endif %}
+        </td>
+      </tr>
+{% endfor %}
+    </table>
+  </div>
+
+  <h2 style="margin:22px 0 10px">Host details</h2>
+{% for r in recs %}
+  <details class="hostd" {{ 'open' if r.result != 'skipped' else '' }}>
+    <summary>
+      <span class="host">{{ r.hostname }}</span>
+{% if r.result == 'patched' %}<span class="chip green">Patched</span>
+{% elif r.result == 'preview' %}<span class="chip blue">Will be patched</span>
+{% elif r.result == 'failed' %}<span class="chip red">Failed</span>
+{% else %}<span class="chip grey">Skipped</span>{% endif %}
+      <span class="sub">{{ r.os | replace('RedHat', 'RHEL') }}{% if r.result == 'skipped' %} &middot; {{ r.skip_reason | default('nothing to do') }}{% endif %}</span>
+    </summary>
+    <div class="inner">
+{% if r.result == 'skipped' %}
+      <p class="note">Nothing was changed on this host: it needs no Red Hat advisory for the requested CVEs
+        (already fixed, not affected, or no fix from Red Hat yet).</p>
+{% else %}
+      <div class="st">Advisories {{ 'to apply' if preview else 'applied' }}</div>
+{% if r.advisories | default([]) %}
+      <table>
+        <tr><th>Advisory</th><th>Severity</th><th>CVEs</th></tr>
+{% for a in r.advisories | sort(attribute='id') %}
+        <tr>
+          <td class="mono"><a href="https://access.redhat.com/errata/{{ a.id }}" target="_blank" rel="noopener">{{ a.id }}</a></td>
+          <td><span class="sev {{ a.severity }}">{{ a.severity }}</span></td>
+          <td class="mono">{{ a.cves | default([]) | join(', ') }}</td>
+        </tr>
+{% endfor %}
+      </table>
+{% else %}<p class="note">None.</p>{% endif %}
+
+{% if preview %}
+      <div class="st">Packages that will be updated</div>
+{% if r.packages_planned | default([]) %}
+      <table>
+        <tr><th>Package</th><th>Arch</th><th>Installed</th><th></th><th>Will become</th></tr>
+{% for p in r.packages_planned | sort(attribute='name') %}
+        <tr><td class="mono">{{ p.name }}</td><td>{{ p.arch }}</td><td class="mono">{{ p.before }}</td><td class="arrow">&rarr;</td><td class="mono new">{{ p.after }}</td></tr>
+{% endfor %}
+      </table>
+{% else %}<p class="note">Not listed in check mode.</p>{% endif %}
+{% else %}
+      <div class="st">Packages updated in this run</div>
+{% if r.packages_changed | default([]) %}
+      <table>
+        <tr><th>Package</th><th>Arch</th><th>Before</th><th></th><th>After</th></tr>
+{% for p in r.packages_changed | sort(attribute='name') %}
+        <tr><td class="mono">{{ p.name }}</td><td>{{ p.arch }}</td><td class="mono">{{ p.before }}</td><td class="arrow">&rarr;</td><td class="mono new">{{ p.after }}</td></tr>
+{% endfor %}
+      </table>
+{% else %}<p class="note">No packages changed.</p>{% endif %}
+{% endif %}
+
+      <div class="st">Checks</div>
+      <div class="checks">
+{% for c in r.checks | default([]) %}
+        <div class="check">{% if c.ok is none %}<span class="na">&ndash;</span>{% elif c.ok %}<span class="ok">&#10004;</span>{% else %}<span class="bad">&#10008;</span>{% endif %} {{ c.name }}{% if c.detail | default('') %} <span class="note">({{ c.detail }})</span>{% endif %}</div>
+{% endfor %}
+      </div>
+
+{% if not preview and r.installed_packages | default([]) %}
+{% set changed_names = r.packages_changed | default([]) | map(attribute='name') | list %}
+      <div class="inventory">
+        <div class="st">All installed packages after patching</div>
+        <div class="inv-tools">
+          <span class="note">{{ r.installed_packages | length }} packages &middot; rows updated in this run are highlighted</span>
+          <input type="search" placeholder="Filter packages&hellip;" oninput="filterRows(this)">
+        </div>
+        <div class="inv-scroll">
+          <table>
+            <tr><th>Package</th><th>Version</th><th>Arch</th></tr>
+{% for p in r.installed_packages | sort(attribute='name') %}
+            <tr class="invrow{{ ' changed' if p.name in changed_names else '' }}"><td class="mono">{{ p.name }}</td><td class="mono">{{ p.version }}</td><td>{{ p.arch }}</td></tr>
+{% endfor %}
+          </table>
+        </div>
+      </div>
+{% endif %}
+{% endif %}
+    </div>
+  </details>
+{% endfor %}
+
+  <footer>
+    Advisories and severity come from Red Hat errata on each host (dnf updateinfo). Package versions are read from each
+    host's RPM database before and after patching. {% if preview %}This is a check-mode preview: no package was installed and no host was rebooted.{% endif %}
+    The CVE dashboard updates once Red Hat Lightspeed has processed each host's upload.
+  </footer>
+</div>
+<script>
+  function filterRows(input) {
+    var q = input.value.toLowerCase();
+    input.closest('.inventory').querySelectorAll('tr.invrow').forEach(function (r) {
+      r.style.display = r.textContent.toLowerCase().indexOf(q) === -1 ? 'none' : '';
+    });
+  }
+</script>
+</body>
+</html>

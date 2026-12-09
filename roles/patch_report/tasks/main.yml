@@ -1,0 +1,51 @@
+---
+- name: Gather the patch records and the run ID
+  ansible.builtin.set_fact:
+    patch_report_records: "{{ patch_report_hosts | map('extract', hostvars)
+                              | selectattr('patching_report_record', 'defined')
+                              | map(attribute='patching_report_record') | list }}"
+    patch_report_run_id: "{{ awx_job_id | default(now(utc=true, fmt='local-%Y%m%dT%H%M%SZ')) }}"
+
+- name: Describe the run for the report header
+  ansible.builtin.set_fact:
+    patch_report_meta:
+      mode: "{{ patch_report_mode }}"
+      change_ticket: "{{ patch_report_change_ticket }}"
+      environment: "{{ patch_report_environment }}"
+      cves: "{{ patch_report_cves }}"
+      scope: "{{ patch_report_scope }}"
+      reboot_choice: "{{ patch_report_reboot_choice }}"
+      job_id: "{{ patch_report_run_id }}"
+      launched_by: "{{ awx_user_name | default('') }}"
+      generated: "{{ now(utc=true, fmt='%Y-%m-%d %H:%M UTC') }}"
+    patch_report_path: "{{ security_dashboard_directory }}/{{ patch_report_run_id }}/patch.html"
+
+# The report is written in check mode too: the preview job's output is this report.
+- name: Create this run's report directory on the report host
+  ansible.builtin.file:
+    path: "{{ security_dashboard_directory }}/{{ patch_report_run_id }}"
+    state: directory
+    mode: '0700'
+  delegate_to: "{{ security_dashboard_report_host }}"
+  check_mode: false
+
+- name: Render the patch report
+  ansible.builtin.template:
+    src: patch_report.html.j2
+    dest: "{{ patch_report_path }}"
+    mode: '0600'
+  delegate_to: "{{ security_dashboard_report_host }}"
+  check_mode: false
+
+- name: Show the report link
+  ansible.builtin.debug:
+    msg:
+      - "Patch report: {{ security_dashboard_report_host }}:{{ patch_report_path }}"
+      - "Open through the report tunnel:
+         http://localhost:{{ security_dashboard_web_port }}/{{ patch_report_run_id }}/patch.html"
+
+- name: Record where the patch report was saved
+  ansible.builtin.set_stats:
+    data:
+      patch_report_location: "{{ security_dashboard_report_host }}:{{ patch_report_path }}"
+    per_host: false

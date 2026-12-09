@@ -1,0 +1,15 @@
+---
+# Hosts whose patching_report_record (set by the patching role) goes into the report.
+patch_report_hosts: []
+# Shown in the report header.
+patch_report_environment: ''
+patch_report_change_ticket: ''
+patch_report_cves: []
+patch_report_scope: security
+patch_report_reboot_choice: 'yes'
+patch_report_demo_banner: true
+# preview for a check-mode run (Patch preview), applied for a real run (Patch apply).
+patch_report_mode: "{{ 'preview' if ansible_check_mode else 'applied' }}"
+# Report host, folder and port come from the security_dashboard defaults
+# (security_dashboard_report_host, security_dashboard_directory, security_dashboard_web_port),
+# which the play loads, so patch reports sit next to the dashboards.

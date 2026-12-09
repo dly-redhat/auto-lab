@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: auto_lab
+  description: Render the HTML patch report for a patching run
+  license: MIT
+  min_ansible_version: '2.16'
+  platforms:
+    - name: EL
+      versions: ['9']
+dependencies: []
