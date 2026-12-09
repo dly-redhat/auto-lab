@@ -20,11 +20,17 @@
   check_mode: false
   when: patching_advisories | length == 0
 
+- name: Record why this host needs nothing
+  ansible.builtin.set_fact:
+    patching_report_record: "{{ patching_report_record | combine({'skip_reason':
+                                'already fixed' if patching_installed.stdout | trim
+                                else 'not affected, or Red Hat has no fix yet'}) }}"
+  when: patching_advisories | length == 0
+
 - name: Report what this host needs
   ansible.builtin.debug:
     msg: "{{ patching_cves | join(', ') }}: {{ 'needs ' ~ patching_advisories | join(', ')
-            if patching_advisories else 'already fixed' if patching_installed.stdout | trim
-            else 'not affected, or Red Hat has no fix yet' }}"
+            if patching_advisories else patching_report_record.skip_reason }}"
 
 - name: Stop here for this host when it needs no advisory
   ansible.builtin.meta: end_host

@@ -1,0 +1,59 @@
+---
+# Data for the patch report, read before anything changes. Everything here is read-only,
+# so it also runs in check mode. No module shows advisory details or a dry-run package
+# list, so dnf runs through command (argv, no shell).
+- name: Read the advisories this run will apply
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', 'updateinfo', 'info'] + patching_filter_args }}"
+  register: patching_advisory_info
+  changed_when: false
+  check_mode: false
+
+# check-update exits 100 when updates are available, 0 when there are none.
+- name: List the packages the update would change (preview only)
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', 'check-update'] + patching_filter_args
+              + patching_exclude_packages | map('regex_replace', '^', '--exclude=') | list }}"
+  register: patching_check_update
+  changed_when: false
+  failed_when: patching_check_update.rc not in [0, 100]
+  check_mode: false
+  when: ansible_check_mode
+
+- name: Read the installed packages before patching
+  ansible.builtin.package_facts:
+
+- name: Keep the installed packages before patching
+  ansible.builtin.set_fact:
+    patching_packages_before: "{{ patching_installed_nvra }}"
+
+- name: Add the advisories and planned packages to the patch report record
+  ansible.builtin.set_fact:
+    patching_report_record: >-
+      {{ patching_report_record | combine({'advisories': patching_advisory_list,
+                                           'packages_planned': patching_planned_list}) }}
+  vars:
+    # Each advisory in `dnf updateinfo info` starts at "Update ID: <id>".
+    patching_advisory_list: >-
+      {%- set out = [] -%}
+      {%- for block in patching_advisory_info.stdout.split('Update ID:')[1:] -%}
+      {%- set _ = out.append({'id': block.split() | first,
+            'severity': (block | regex_search('Severity *: *[A-Za-z]+')
+                         or 'Severity: None').split(':') | last | trim,
+            'cves': block | regex_findall('CVE-[0-9]{4}-[0-9]{4,7}') | unique | list}) -%}
+      {%- endfor -%}
+      {{ out }}
+    # check-update prints "name.arch [epoch:]version-release repo" and wraps long names,
+    # so read it as groups of three words. Obsoleted packages follow their own heading.
+    patching_planned_list: >-
+      {%- set out = [] -%}
+      {%- for g in (patching_check_update.stdout | default('')).split('Obsoleting Packages')[0]
+                   .split() | batch(3) if g | length == 3 and '.' in g[0] -%}
+      {%- set name_arch = g[0].rsplit('.', 1) -%}
+      {%- set old = patching_packages_before
+                    | select('match', (name_arch | join('|') ~ '|') | regex_escape) | list -%}
+      {%- set _ = out.append({'name': name_arch[0], 'arch': name_arch[1],
+            'before': (old | last | default('||')).split('|')[2:] | join('-'),
+            'after': g[1] | regex_replace('^[0-9]+:', '')}) -%}
+      {%- endfor -%}
+      {{ out }}

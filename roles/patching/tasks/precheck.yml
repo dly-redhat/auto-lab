@@ -28,6 +28,20 @@
     patching_boot_mb: "{{ (ansible_facts.mounts | selectattr('mount', 'in', ['/', '/boot'])
                            | sort(attribute='mount') | last).size_available // 1048576 }}"
 
+- name: Add the pre-checks to the patch report record
+  ansible.builtin.set_fact:
+    patching_report_record: >-
+      {{ patching_report_record | combine({'checks': [
+           {'name': 'Registered with Red Hat', 'ok': patching_identity.rc == 0, 'detail': ''},
+           {'name': 'BaseOS repository enabled',
+            'ok': patching_repos.stdout is search('baseos'), 'detail': ''},
+           {'name': 'AppStream repository enabled',
+            'ok': patching_repos.stdout is search('appstream'), 'detail': ''},
+           {'name': 'Free space for /var', 'ok': patching_var_mb | int >= patching_min_var_mb,
+            'detail': patching_var_mb ~ ' MB, need ' ~ patching_min_var_mb},
+           {'name': 'Free space for /boot', 'ok': patching_boot_mb | int >= patching_min_boot_mb,
+            'detail': patching_boot_mb ~ ' MB, need ' ~ patching_min_boot_mb}]}) }}
+
 - name: Require registration, BaseOS and AppStream, and enough free space
   ansible.builtin.assert:
     that:

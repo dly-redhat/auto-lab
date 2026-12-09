@@ -1,10 +1,16 @@
 ---
+- name: Start the patch report record
+  ansible.builtin.include_tasks: record.yml
+
 - name: Find the advisories this host needs for the requested CVEs
   ansible.builtin.include_tasks: select.yml
   when: patching_cves | length > 0
 
 - name: Check the host is ready to patch
   ansible.builtin.include_tasks: precheck.yml
+
+- name: Record what the update will change
+  ansible.builtin.include_tasks: collect.yml
 
 - name: Apply the updates
   ansible.builtin.include_tasks: apply.yml

@@ -38,12 +38,85 @@
   become: true
   serial: 1
   max_fail_percentage: 0
+  vars:
+    patch_earlier_failure: "{{ ansible_play_hosts_all | map('extract', hostvars)
+                               | selectattr('patching_report_record', 'defined')
+                               | map(attribute='patching_report_record.result')
+                               | select('equalto', 'failed') | list | length > 0 }}"
+  tasks:
+    # A failure is recorded instead of ending the run, so the report is still written.
+    # Hosts after a failure are not patched; play 3 fails the job.
+    - name: Leave this host alone after an earlier host failed
+      when: patch_earlier_failure
+      block:
+        - name: Start the patch report record
+          ansible.builtin.include_role:
+            name: patching
+            tasks_from: record.yml
+
+        - name: Record why this host was skipped
+          ansible.builtin.set_fact:
+            patching_report_record: "{{ patching_report_record | combine({'skip_reason':
+                                        'stopped after an earlier failure'}) }}"
+
+        - name: Stop here for this host
+          ansible.builtin.meta: end_host
+
+    - name: Patch this host, recording a failure for the report
+      block:
+        - name: Run the patching role
+          ansible.builtin.include_role:
+            name: patching
+          vars:
+            patching_environment: "{{ patch_environment }}"
+            patching_cves: "{{ hostvars['localhost'].patch_cve_list }}"
+            patching_scope: "{{ patch_scope | default('security') }}"
+            patching_reboot: "{{ 'if_required' if reboot_if_required | default('yes') == 'yes'
+                                 else 'never' }}"
+            patching_change_ticket: "{{ change_ticket }}"
+      rescue:
+        - name: Keep the reason this host failed
+          ansible.builtin.set_fact:
+            patch_fail_reason: "{{ (ansible_failed_task.name ~ ': '
+                                    ~ ansible_failed_result.msg | default('failed'))
+                                   | truncate(200) }}"
+
+        - name: Start the patch report record if the role failed before creating it
+          ansible.builtin.include_role:
+            name: patching
+            tasks_from: record.yml
+          when: patching_report_record is undefined
+
+        - name: Record the failure
+          ansible.builtin.set_fact:
+            patching_report_record: "{{ patching_report_record | combine({'result': 'failed',
+                                        'fail_reason': patch_fail_reason}) }}"
+
+- name: Write the patch report and fail the job if any host failed
+  hosts: localhost
+  gather_facts: false
+  # The report goes next to the dashboards: same report host, folder and web port.
+  vars_files:
+    - ../roles/security_dashboard/defaults/main.yml
+  vars:
+    patch_hosts: "{{ groups['patch_eligible'] | default([])
+                     | intersect(groups['env_' ~ patch_environment] | default([])) }}"
   roles:
-    - role: patching
+    - role: patch_report
       vars:
-        patching_environment: "{{ patch_environment }}"
-        patching_cves: "{{ hostvars['localhost'].patch_cve_list }}"
-        patching_scope: "{{ patch_scope | default('security') }}"
-        patching_reboot: "{{ 'if_required' if reboot_if_required | default('yes') == 'yes'
-                             else 'never' }}"
-        patching_change_ticket: "{{ change_ticket }}"
+        patch_report_hosts: "{{ patch_hosts }}"
+        patch_report_environment: "{{ patch_environment }}"
+        patch_report_change_ticket: "{{ change_ticket }}"
+        patch_report_cves: "{{ patch_cve_list }}"
+        patch_report_scope: "{{ patch_scope | default('security') }}"
+        patch_report_reboot_choice: "{{ reboot_if_required | default('yes') }}"
+  post_tasks:
+    - name: Fail the job if any host failed
+      ansible.builtin.assert:
+        that: patch_failed | length == 0
+        fail_msg: "Patching failed on {{ patch_failed | join(', ') }}; see the patch report."
+      vars:
+        patch_failed: "{{ patch_hosts | map('extract', hostvars)
+                          | selectattr('patching_report_record', 'defined')
+                          | selectattr('patching_report_record.result', 'equalto', 'failed')
+                          | map(attribute='patching_report_record.hostname') | list }}"
