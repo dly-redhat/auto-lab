@@ -1,0 +1,22 @@
+---
+# One record per host for the patch report (roles/patch_report). It is started before
+# anything else so hosts that stop early still get a row.
+- name: Start this host's patch report record
+  ansible.builtin.set_fact:
+    patching_report_record:
+      hostname: "{{ ansible_facts.hostname }}"
+      fqdn: "{{ ansible_facts.fqdn }}"
+      os: "{{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}"
+      result: skipped
+      skip_reason: ''
+      fail_reason: ''
+      advisories: []
+      packages_planned: []
+      packages_changed: []
+      installed_packages: []
+      kernel_before: "{{ ansible_facts.kernel }}"
+      kernel_after: ''
+      rebooted: false
+      reboot_seconds: ''
+      reboot_pending: false
+      checks: []

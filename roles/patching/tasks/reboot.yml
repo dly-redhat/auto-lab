@@ -28,3 +28,9 @@
     - not ansible_check_mode
     - patching_reboot == 'if_required'
     - patching_reboot_check.rc | default(0) == 1
+
+- name: Read the running kernel after the reboot
+  ansible.builtin.setup:
+    gather_subset: [min]
+    filter: [ansible_kernel]
+  when: patching_rebooted.rebooted | default(false)

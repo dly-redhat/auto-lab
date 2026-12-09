@@ -4,7 +4,6 @@
     argv: "{{ ['dnf', '-q', 'updateinfo', 'list'] + patching_cve_args }}"
   register: patching_remaining
   changed_when: false
-  failed_when: patching_remaining.stdout_lines | select('match', '^RH[SBE]A-') | list | length > 0
   when:
     - patching_cves | length > 0
     - not ansible_check_mode
@@ -38,12 +37,67 @@
 - name: Send fresh data to Lightspeed
   ansible.builtin.command:
     argv: [insights-client]
+  register: patching_lightspeed
   changed_when: true
   when:
     - patching_insights.stat.exists
     - >-
       patching_apply_cve is changed or patching_apply_scope is changed
       or patching_rebooted is changed
+
+- name: Read the installed packages after patching
+  ansible.builtin.package_facts:
+  when: not ansible_check_mode
+
+- name: Finish this host's patch report record
+  ansible.builtin.set_fact:
+    patching_report_record: >-
+      {{ patching_report_record | combine({
+           'result': 'preview' if ansible_check_mode else 'patched',
+           'kernel_after': ansible_facts.kernel,
+           'rebooted': patching_rebooted is changed,
+           'reboot_seconds': patching_rebooted.elapsed | default(''),
+           'reboot_pending': patching_pending.rc | default(0) == 1,
+           'packages_changed': [] if ansible_check_mode else patching_changed_list,
+           'installed_packages': [] if ansible_check_mode else patching_installed_list,
+           'checks': patching_report_record.checks + ([] if ansible_check_mode else [
+             {'name': 'No advisory still missing for the CVEs',
+              'ok': none if patching_remaining is skipped else patching_missing | length == 0,
+              'detail': patching_missing | join(', ')},
+             {'name': 'Running services still running',
+              'ok': patching_services_stopped | length == 0,
+              'detail': patching_services_stopped | join(', ')},
+             {'name': 'No reboot pending',
+              'ok': none if patching_pending is skipped or patching_reboot == 'never'
+                    else patching_pending.rc == 0,
+              'detail': 'reboot not allowed' if patching_reboot == 'never' else ''},
+             {'name': 'Fresh data sent to Lightspeed',
+              'ok': none if patching_lightspeed is skipped else true,
+              'detail': '' if patching_lightspeed is not skipped
+                        else 'not registered' if not patching_insights.stat.exists
+                        else 'nothing changed'}])}) }}
+  vars:
+    patching_missing: "{{ patching_remaining.stdout_lines | default([])
+                          | select('match', '^RH[SBE]A-') | list }}"
+    # Packages whose name|arch|version|release is new since collect.yml.
+    patching_changed_list: >-
+      {%- set out = [] -%}
+      {%- for entry in patching_installed_nvra | difference(patching_packages_before) -%}
+      {%- set f = entry.split('|') -%}
+      {%- set old = patching_packages_before
+                    | select('match', (f[:2] | join('|') ~ '|') | regex_escape) | list -%}
+      {%- set _ = out.append({'name': f[0], 'arch': f[1], 'after': f[2] ~ '-' ~ f[3],
+            'before': (((old | difference(patching_installed_nvra)) or old) | last
+                       | default('||')).split('|')[2:] | join('-')}) -%}
+      {%- endfor -%}
+      {{ out }}
+    patching_installed_list: >-
+      {%- set out = [] -%}
+      {%- for p in patching_rpms -%}
+      {%- set _ = out.append({'name': p.name, 'version': p.version ~ '-' ~ p.release,
+                              'arch': p.arch}) -%}
+      {%- endfor -%}
+      {{ out }}
 
 - name: Show the summary
   ansible.builtin.debug:
@@ -56,6 +110,14 @@
       - "Reboot pending: {{ 'unknown' if patching_pending is skipped
                             else patching_pending.rc == 1 }}"
       - "Services stopped: {{ patching_services_stopped | join(', ') or 'none' }}"
+
+- name: Require no advisory still missing for the requested CVEs
+  ansible.builtin.assert:
+    that: patching_missing | length == 0
+    fail_msg: "Advisories still missing after patching: {{ patching_missing | join(', ') }}"
+  vars:
+    patching_missing: "{{ patching_remaining.stdout_lines | default([])
+                          | select('match', '^RH[SBE]A-') | list }}"
 
 - name: Require every service that was running before to be running again
   ansible.builtin.assert:

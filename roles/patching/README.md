@@ -8,15 +8,23 @@ Patches RHEL 9 hosts in one of two modes:
 - **Scope mode** (`patching_cves` empty): security errata or all updates
   (`patching_scope`).
 
-Order: select (CVE mode) -> precheck -> apply -> reboot -> postcheck.
+Order: record -> select (CVE mode) -> precheck -> collect -> apply -> reboot -> postcheck.
 
 | Step | What it does |
 | --- | --- |
-| select | `dnf --refresh updateinfo list --cve=…`; ends the host when it needs nothing |
+| record | Starts `patching_report_record` for the patch report (`roles/patch_report`), so a host that stops early still has a row |
+| select | `dnf --refresh updateinfo list --cve=…`; records why and ends the host when it needs nothing |
 | precheck | Registered (`subscription-manager identity`), BaseOS and AppStream enabled, free space on /var and /boot, running services recorded. Fails before any change |
+| collect | Read-only, before any change: advisories (`dnf updateinfo info`: ID, severity, CVEs), installed packages (`package_facts`), and in check mode the packages the update would change (`dnf check-update`) |
 | apply | CVE mode: `dnf upgrade --cve=…`. Scope mode: `ansible.builtin.dnf` `name: '*'`, `state: latest`, `security` per scope. Both honour `patching_exclude_packages` |
 | reboot | Installs dnf-utils (run mode only). `needs-restarting -r`; reboots only when needed and `patching_reboot: if_required` |
 | postcheck | CVE mode: no advisory still missing. Reports whether a reboot is still pending, runs `insights-client` after a change on registered hosts, prints a summary, and fails if a service that was running has stopped |
+
+Every pre-check and post-check is also added to `patching_report_record.checks`
+before its assert, and postcheck finishes the record: result (`preview` or `patched`),
+packages changed (`package_facts` before and after), kernel before and after, reboot and
+its duration, reboot pending. `playbooks/patch_servers.yml` marks a host `failed` when
+the role fails, and `skipped` for hosts after a failure.
 
 Check mode changes nothing: read-only commands run for real so the preview shows
 the advisories each host needs, and the upgrade, the dnf-utils install, the reboot
