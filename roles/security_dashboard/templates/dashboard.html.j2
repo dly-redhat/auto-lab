@@ -49,7 +49,30 @@
   .pdf { font:inherit; font-size:13px; font-weight:600; color:var(--ink); background:var(--card);
          border:1px solid #c7c9cc; border-radius:8px; padding:8px 16px; cursor:pointer; }
   .pdf:hover { background:#eef0f2; }
+  .cvelist { margin-top:14px; }
+  .cvehost { border:1px solid var(--line); border-radius:10px; margin-bottom:12px; }
+  .cvehost > summary { list-style:none; cursor:pointer; padding:12px 16px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  .cvehost > summary::-webkit-details-marker { display:none; }
+  .cvehost > summary::before { content:"\25B8"; color:var(--muted); }
+  .cvehost[open] > summary::before { content:"\25BE"; }
+  .cvehost .inner { padding:0 16px 12px; }
+  .cveid { font-family:"Red Hat Mono",ui-monospace,Menlo,monospace; font-size:13px; font-weight:600; color:var(--ink); text-decoration:none; }
+  .cveid:hover { text-decoration:underline; }
+  .mono { font-family:"Red Hat Mono",ui-monospace,Menlo,monospace; font-size:12.5px; }
+  .xp { font-size:11px; font-weight:700; background:#fbe7e5; color:#a30000; border-radius:999px; padding:2px 8px; margin-left:6px; }
+  .copybar { position:sticky; bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:12px;
+             background:#151515; color:#fff; border-radius:10px; padding:10px 14px; margin-top:12px; font-size:13px; }
+  .copybar code { font-family:"Red Hat Mono",ui-monospace,Menlo,monospace; color:#ffd479; word-break:break-all; }
+  .copybar button { font:inherit; font-weight:600; border:0; border-radius:6px; padding:7px 14px; cursor:pointer; background:#fff; color:#151515; white-space:nowrap; }
+  .seg { display:inline-flex; border:1px solid #c7c9cc; border-radius:8px; overflow:hidden; margin-top:4px; }
+  .seg button { font:inherit; font-size:13px; font-weight:600; border:0; background:var(--card); color:var(--ink); padding:7px 16px; cursor:pointer; }
+  .seg button + button { border-left:1px solid #c7c9cc; }
+  .seg button.on { background:#151515; color:#fff; }
+  .nosev { display:none; color:var(--muted); font-size:13px; padding:8px 0; }
+  .more { font-size:12px; color:var(--muted); padding-top:8px; }
   @media print {
+    .copybar, .pick, .seg { display:none; }
+    .cvehost .inner { display:block; }
     @page { size: landscape; margin: 10mm; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { background:#fff; }
@@ -57,11 +80,16 @@
     .pdf { display:none; }
     .kpi, .panel, tr { break-inside: avoid; }
   }
+  .banner { background:#fdefdc; color:#8f4700; border:1px solid #f3cf9b; border-radius:8px; padding:7px 14px;
+            font-size:12px; font-weight:700; margin-bottom:18px; }
   footer { margin-top:18px; font-size:12px; color:var(--muted); line-height:1.6; }
 </style>
 </head>
 <body>
 <div class="wrap">
+{% if security_dashboard_demo_banner | default(false) | bool %}
+  <div class="banner">Demo environment: lab systems, not production data</div>
+{% endif %}
 {% set recs = security_dashboard_records | sort(attribute='patch_now', reverse=true) %}
 {% set os_versions = recs | map(attribute='os') | list %}
 {% set exploits = recs | map(attribute='known_exploit_cves') | flatten | list %}
@@ -153,7 +181,7 @@
 {% for r in recs %}
 {% set days = r.days_since_package_change | int %}
       <tr>
-        <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn }} &middot; {{ r.ip }}</div></td>
+        <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn }} &middot; {{ r.ip }}</div><div class="sub">Lightspeed evaluated {{ r.lightspeed_last_evaluation | default('n/a') }}</div></td>
         <td>{{ r.os | replace('RedHat', 'RHEL') }}</td>
         <td>{{ r.kernel.split('.el')[0] }}</td>
         <td>{{ r.last_package_change_date }}<div class="sub {{ 'stale' if days > 90 else '' }}">{{ days }} days ago</div></td>
@@ -161,8 +189,9 @@
         <td class="n">{% if r.known_exploit > 0 %}<b class="red">{{ r.known_exploit }}</b>{% else %}0{% endif %}</td>
         <td class="n">{{ r.no_fix_critical_important }}<div class="sub">crit + imp</div></td>
         <td>
-{% if r.known_exploit > 0 or r.fixable_critical > 0 %}<span class="chip red">Action required</span>
+{% if r.exploit_with_fix > 0 or r.fixable_critical > 0 %}<span class="chip red">Action required</span>
 {% elif r.fixable_important > 0 %}<span class="chip amber">Patch soon</span>
+{% elif r.exploit_no_fix > 0 %}<span class="chip amber">Mitigate</span>
 {% else %}<span class="chip green">Monitor</span>{% endif %}
         </td>
       </tr>
@@ -170,10 +199,91 @@
     </table>
   </div>
 
+  <div class="panel" style="margin-top:16px">
+    <h2>CVEs ready to patch</h2>
+    <p class="hint">Critical and Important CVEs that have a Red Hat fix, per system: known exploits first, then by severity and CVSS score.
+      Tick the ones to fix and copy them into the <b>CVE patching</b> workflow survey.</p>
+    <div class="seg" role="group" aria-label="Severity">
+      <button type="button" data-sev="all" class="on" onclick="filterSev(this)">All</button>
+      <button type="button" data-sev="Critical" onclick="filterSev(this)">Critical</button>
+      <button type="button" data-sev="Important" onclick="filterSev(this)">Important</button>
+    </div>
+    <div class="cvelist">
+{% for r in recs %}
+{% set cves = r.fixable_cves | default([]) %}
+      <details class="cvehost" {{ 'open' if loop.first else '' }}>
+        <summary>
+          <span class="host">{{ r.hostname }}</span>
+          <span class="sub">{{ r.patch_now }} Critical/Important with a fix &middot; {{ r.exploit_with_fix }} with a known exploit</span>
+        </summary>
+        <div class="inner">
+{% if cves %}
+          <table>
+            <tr><th class="pick"></th><th>CVE</th><th>Severity</th><th class="n">CVSS</th><th>Advisory</th><th>Published</th></tr>
+{% for c in cves %}
+            <tr class="cverow" data-sev="{{ c.severity }}">
+              <td class="pick"><input type="checkbox" class="cvepick" value="{{ c.cve }}" onchange="updatePicks()"></td>
+              <td><a class="cveid" href="https://access.redhat.com/security/cve/{{ c.cve }}" target="_blank" rel="noopener">{{ c.cve }}</a>{% if c.known_exploit %}<span class="xp">Known exploit</span>{% endif %}</td>
+              <td><span class="sev {{ c.severity }}">{{ c.severity }}</span></td>
+              <td class="n">{{ c.cvss | default('', true) }}</td>
+              <td class="mono">{{ c.advisory | default('', true) }}</td>
+              <td>{{ c.published | default('', true) }}</td>
+            </tr>
+{% endfor %}
+          </table>
+          <div class="nosev">No CVEs of this severity ready to patch on this system.</div>
+{% if r.patch_now > cves | length %}
+          <div class="more">Showing the top {{ cves | length }} of {{ r.patch_now }}. The full list is in the Lightspeed console under Vulnerability &rarr; {{ r.hostname }}.</div>
+{% endif %}
+{% else %}
+          <div class="empty">Nothing to patch now on this system.</div>
+{% endif %}
+        </div>
+      </details>
+{% endfor %}
+    </div>
+    <div class="copybar">
+      <span>Selected: <code id="picked">none</code></span>
+      <button type="button" onclick="copyPicks()" id="copybtn">Copy for survey</button>
+    </div>
+  </div>
+
   <footer>
     Severity is Red Hat's own rating for how each CVE affects RHEL. "Fix" means a Red Hat Security Advisory (RHSA) is available for the system.
-    "Last patched" is the newest package install or update on the system.
+    "Last patched" is the newest package install or update on the system.<br>
+    Status: <b>Action required</b> = a Critical CVE or a known exploit with a fix; <b>Patch soon</b> = Important CVEs with a fix;
+    <b>Mitigate</b> = a known exploit with no Red Hat fix yet; <b>Monitor</b> = nothing urgent.
+    "CVEs ready to patch" shows the top Critical and Important CVEs per system; the Lightspeed console has the full list.
   </footer>
 </div>
+<script>
+  function picks() {
+    var v = []; document.querySelectorAll('.cvepick:checked').forEach(function (b) { if (v.indexOf(b.value) < 0) v.push(b.value); });
+    return v;
+  }
+  function updatePicks() { var v = picks(); document.getElementById('picked').textContent = v.length ? v.join(', ') : 'none'; }
+  function filterSev(btn) {
+    var sev = btn.getAttribute('data-sev');
+    document.querySelectorAll('.seg button').forEach(function (b) { b.classList.toggle('on', b === btn); });
+    document.querySelectorAll('.cvehost .inner').forEach(function (box) {
+      var shown = 0;
+      box.querySelectorAll('.cverow').forEach(function (r) {
+        var show = sev === 'all' || r.getAttribute('data-sev') === sev;
+        r.style.display = show ? '' : 'none';
+        if (!show) { r.querySelector('.cvepick').checked = false; } else { shown++; }
+      });
+      var note = box.querySelector('.nosev');
+      if (note) { note.style.display = shown ? 'none' : 'block'; }
+      var tbl = box.querySelector('table');
+      if (tbl) { tbl.style.display = shown ? '' : 'none'; }
+    });
+    updatePicks();
+  }
+  function copyPicks() {
+    var t = picks().join(', '); if (!t) return;
+    var done = function () { var b = document.getElementById('copybtn'); b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy for survey'; }, 1500); };
+    if (navigator.clipboard) { navigator.clipboard.writeText(t).then(done, function () { window.prompt('Copy:', t); }); } else { window.prompt('Copy:', t); }
+  }
+</script>
 </body>
 </html>

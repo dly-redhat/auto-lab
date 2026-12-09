@@ -15,7 +15,10 @@
     that:
       - security_dashboard_records | length == security_dashboard_hosts | length
       - security_dashboard_records | selectattr('patch_now', 'undefined') | list | length == 0
-    fail_msg: Some hosts are missing a security record or CVE counts; the dashboard would be incomplete.
+      - security_dashboard_records | selectattr('fixable_cves', 'undefined') | list | length == 0
+    fail_msg: >-
+      Some hosts are missing a security record, CVE counts or the "CVEs ready to patch"
+      list; the dashboard would be incomplete.
 
 - name: Create this run's report directory on the report host
   ansible.builtin.file:

@@ -1,0 +1,42 @@
+---
+# Input: security_facts_cve_list_pages (registered uri loop over security_facts_cve_list_queries).
+# Output: security_facts_fixable_cves. Separate file so tests can run it on fixture data.
+# Sort keys: known exploits first, then Critical before Important, then CVSS descending
+# (CVSS v3, else v2, else 0). The temporary sort_* keys are dropped from the result.
+# advisory: every advisory ID Lightspeed lists for the CVE on this host, RHSA first.
+- name: Build the "CVEs ready to patch" list
+  ansible.builtin.set_fact:
+    security_facts_fixable_cves: >-
+      {%- set rows = [] -%}
+      {%- for page in security_facts_cve_list_pages.results -%}
+      {%- for c in page.json.data -%}
+      {%- set a = c.attributes -%}
+      {%- set severity = security_facts_impact_names[a.impact] | default(a.impact) -%}
+      {%- set score = a.cvss3_score or a.cvss2_score -%}
+      {%- set advisories = a.advisories_list | default([], true) -%}
+      {%- set row = {'cve': a.synopsis | default(c.id),
+                     'severity': severity,
+                     'known_exploit': a.known_exploit | bool,
+                     'sort_rank': 2 if severity == 'Critical' else 1,
+                     'sort_cvss': score | float if score else 0.0} -%}
+      {%- if score -%}
+      {%- set _ = row.update({'cvss': score | float | round(1)}) -%}
+      {%- endif -%}
+      {%- if advisories -%}
+      {%- set rhsa = advisories | select('match', 'RHSA-') | list -%}
+      {%- set other = advisories | reject('match', 'RHSA-') | list -%}
+      {%- set _ = row.update({'advisory': (rhsa + other) | join(', ')}) -%}
+      {%- endif -%}
+      {%- if a.public_date -%}
+      {%- set _ = row.update({'published': a.public_date[:10]}) -%}
+      {%- endif -%}
+      {%- set _ = rows.append(row) -%}
+      {%- endfor -%}
+      {%- endfor -%}
+      {%- set out = [] -%}
+      {%- set ordered = rows | sort(attribute='known_exploit,sort_rank,sort_cvss', reverse=true) -%}
+      {%- for row in ordered -%}
+      {%- set kept = row | dict2items | rejectattr('key', 'match', 'sort_') | items2dict -%}
+      {%- set _ = out.append(kept) -%}
+      {%- endfor -%}
+      {{ out }}
