@@ -1,0 +1,41 @@
+---
+argument_specs:
+  main:
+    short_description: Patch RHEL hosts for specific CVEs or by scope
+    options:
+      patching_cves:
+        type: list
+        elements: str
+        default: []
+        description: CVE IDs to fix; an empty list selects scope mode.
+      patching_scope:
+        type: str
+        choices: [security, all]
+        default: security
+        description: Scope mode only; security errata or all updates.
+      patching_reboot:
+        type: str
+        choices: [if_required, never]
+        default: if_required
+        description: Reboot when needs-restarting reports it, or never.
+      patching_exclude_packages:
+        type: list
+        elements: str
+        default: []
+        description: Packages dnf must not update.
+      patching_min_var_mb:
+        type: int
+        default: 2048
+        description: Minimum free space on /var in MB.
+      patching_min_boot_mb:
+        type: int
+        default: 300
+        description: Minimum free space on /boot in MB.
+      patching_environment:
+        type: str
+        default: ''
+        description: Environment name, shown in the summary.
+      patching_change_ticket:
+        type: str
+        default: ''
+        description: Change ticket, shown in the summary.

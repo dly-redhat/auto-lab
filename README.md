@@ -9,6 +9,10 @@ integrations are not implemented. Use the linked runbook for the Controller demo
 The [ServiceNow CMDB demo](docs/servicenow-cmdb.md) uses a free ServiceNow developer
 instance as the inventory source, scans facts, and reports where the CMDB is out of date.
 
+The [CVE patching demo](docs/patching-demo.md) goes from the security dashboard to an
+approved AAP workflow that previews, patches only the hosts that need the selected CVE
+fixes, and reruns the dashboard.
+
 The original banner-only exercise below demonstrates the hand-off after a
 representative finding: check the current setting, resolve an approved host exception,
 remediate through AAP, verify the result, and retain evidence.

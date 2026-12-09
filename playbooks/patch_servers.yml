@@ -1,0 +1,49 @@
+---
+# Survey variables: patch_environment (dev | test | prod), patch_cves (CVE IDs separated
+# by commas or spaces; empty = scope mode), patch_scope (security | all),
+# reboot_if_required (yes | no), change_ticket (CHG + 7 digits).
+- name: Validate the survey before touching any server
+  hosts: localhost
+  gather_facts: false
+  vars:
+    patch_hosts: "{{ groups['patch_eligible'] | default([])
+                     | intersect(groups['env_' ~ patch_environment | default('')] | default([])) }}"
+  tasks:
+    - name: Turn the CVE text into a list
+      ansible.builtin.set_fact:
+        patch_cve_list: "{{ (patch_cves | default('') if patch_cves | default('') is string
+                             else patch_cves | join(' ')) | replace(',', ' ') | split | unique }}"
+
+    - name: Require a valid environment, change ticket, reboot choice and CVE IDs
+      ansible.builtin.assert:
+        that:
+          - patch_environment | default('') in ['dev', 'test', 'prod']
+          - change_ticket | default('') is match('^CHG\d{7}$')
+          - reboot_if_required | default('yes') in ['yes', 'no']
+          - patch_cve_list | reject('match', '^CVE-\d{4}-\d{4,7}$') | list | length == 0
+        fail_msg: >-
+          Invalid survey input, nothing was changed. Environment must be dev, test or
+          prod; the change ticket must look like CHG0012345; reboot_if_required must be
+          yes or no; CVE IDs must look like CVE-2024-6387. Rejected CVE IDs:
+          {{ patch_cve_list | reject('match', '^CVE-\d{4}-\d{4,7}$') | list }}
+
+    - name: Require at least one eligible host in the environment
+      ansible.builtin.assert:
+        that: patch_hosts | length > 0
+        fail_msg: No eligible hosts in {{ patch_environment }}; nothing was changed.
+
+- name: Patch the eligible hosts in the chosen environment, one at a time
+  # Play 1 has checked patch_environment; the default only satisfies syntax checks.
+  hosts: "patch_eligible:&env_{{ patch_environment | default('none') }}"
+  become: true
+  serial: 1
+  max_fail_percentage: 0
+  roles:
+    - role: patching
+      vars:
+        patching_environment: "{{ patch_environment }}"
+        patching_cves: "{{ hostvars['localhost'].patch_cve_list }}"
+        patching_scope: "{{ patch_scope | default('security') }}"
+        patching_reboot: "{{ 'if_required' if reboot_if_required | default('yes') == 'yes'
+                             else 'never' }}"
+        patching_change_ticket: "{{ change_ticket }}"

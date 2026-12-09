@@ -1,0 +1,18 @@
+---
+# CVE IDs to fix. Empty list = scope mode (patching_scope decides what is updated).
+patching_cves: []
+# Scope mode only: security = security errata only, all = every available update.
+patching_scope: security
+# if_required = reboot when needs-restarting says so; never = report it only.
+patching_reboot: if_required
+# Packages dnf must not touch in either mode.
+patching_exclude_packages: []
+# Minimum free space before patching starts (MB).
+patching_min_var_mb: 2048
+patching_min_boot_mb: 300
+# Shown in the summary only.
+patching_environment: ''
+patching_change_ticket: ''
+
+# Derived from patching_cves; not meant to be set directly.
+patching_cve_args: "{{ patching_cves | map('regex_replace', '^', '--cve=') | list }}"
