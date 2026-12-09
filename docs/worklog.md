@@ -136,3 +136,23 @@ copy of this file; the copies merge by concatenation.)
 - Step 7: three local commits (role; playbook and inventory; docs). Not pushed. The user
   pushes, opens the PR, merges, syncs the project and inventory, and builds the AAP
   objects by hand.
+
+## 2026-12-09 — Dashboard: hide host IP addresses (branch `dashboard/hide-ip`)
+
+- Step 1 (Mac): `git fetch`; branch `dashboard/hide-ip` from origin/main (c98b050).
+- Step 2: `dashboard.html.j2`, "Inventory and patch level" table: the sub-line under the
+  system name now shows only the FQDN (removed ` &middot; {{ r.ip }}`). The "Lightspeed
+  evaluated" line and the rest of the template are unchanged.
+- Step 3 (search): no other place in the dashboard shows the record's `ip`. The job
+  output does show the report host's address: `security_dashboard/tasks/publish.yml`
+  builds the report link and the SSH tunnel hint from `ansible_host`. Left unchanged.
+  `security_facts` still collects `ip` for the CMDB sync; `docs/servicenow-cmdb.md`
+  mentions the CMDB IP, which is unrelated to the dashboard.
+- Step 4 (Mac, Navigator): `tests/cve_list.yml` gained two checks: the FQDN sub-line
+  renders alone and no dotted IPv4 address appears in the HTML (the fixture record keeps
+  `ip: 192.0.2.10`). Passed in `localhost/ee-supported-rhel9:auto-lab-pinned`; against
+  the old template the test fails. The regex was checked separately (matches
+  `192.0.2.10`, not the kernel version). Syntax check of `playbooks/security_report.yml`
+  passed. `yamllint` clean on the test; `ansible-lint --offline` (dev-tools v26.8.0): no
+  findings in the changed files; 32 findings remain in untouched files.
+- Step 5: one commit, pushed by Claude at the user's request.

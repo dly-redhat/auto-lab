@@ -140,6 +140,8 @@
               - "'Showing the top 5 of 22' in cve_test_dashboard"
               - "'Nothing to patch now on this system.' in cve_test_dashboard"
               - "'Demo environment' in cve_test_dashboard"
+              - "'<div class=\"sub\">host.example.test</div>' in cve_test_dashboard"
+              - "cve_test_dashboard is not search('\\b\\d{1,3}(\\.\\d{1,3}){3}\\b')"
           vars:
             cve_test_dashboard: '{{ cve_test_html.content | b64decode }}'
       always:

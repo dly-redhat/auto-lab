@@ -181,7 +181,7 @@
 {% for r in recs %}
 {% set days = r.days_since_package_change | int %}
       <tr>
-        <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn }} &middot; {{ r.ip }}</div><div class="sub">Lightspeed evaluated {{ r.lightspeed_last_evaluation | default('n/a') }}</div></td>
+        <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn }}</div><div class="sub">Lightspeed evaluated {{ r.lightspeed_last_evaluation | default('n/a') }}</div></td>
         <td>{{ r.os | replace('RedHat', 'RHEL') }}</td>
         <td>{{ r.kernel.split('.el')[0] }}</td>
         <td>{{ r.last_package_change_date }}<div class="sub {{ 'stale' if days > 90 else '' }}">{{ days }} days ago</div></td>
