@@ -109,12 +109,13 @@
 {% set n_pkgs = recs | map(attribute='packages_changed') | map('length') | sum %}
 {% set n_adv = recs | map(attribute='advisories') | flatten | map(attribute='id') | unique | list | length %}
 {% set n_reboot = recs | selectattr('rebooted') | list | length %}
+{% set n_pending = recs | selectattr('result', 'equalto', 'patched') | selectattr('reboot_pending') | list | length %}
   <div class="kpis">
     <div class="kpi"><div class="k">Hosts checked</div><div class="v">{{ recs | length }}</div></div>
 {% if preview %}
     <div class="kpi"><div class="k">Will be patched</div><div class="v warn">{{ n_preview }}</div></div>
 {% else %}
-    <div class="kpi"><div class="k">Patched</div><div class="v good">{{ n_patched }}</div></div>
+    <div class="kpi"><div class="k">Patched</div><div class="v good">{{ n_patched }}</div>{% if n_pending %}<div class="sub">{{ n_pending }} reboot pending</div>{% endif %}</div>
 {% endif %}
     <div class="kpi"><div class="k">Skipped</div><div class="v">{{ n_skipped }}</div></div>
     <div class="kpi"><div class="k">Failed</div><div class="v {{ 'bad' if n_failed else 'good' }}">{{ n_failed }}</div></div>
@@ -140,7 +141,8 @@
         <td><div class="host">{{ r.hostname }}</div><div class="sub">{{ r.fqdn | default('') }}</div></td>
         <td>{{ r.os | replace('RedHat', 'RHEL') }}</td>
         <td>
-{% if r.result == 'patched' %}<span class="chip green">Patched</span>
+{% if r.result == 'patched' and r.reboot_pending | default(false) %}<span class="chip amber">Patched, reboot pending</span>
+{% elif r.result == 'patched' %}<span class="chip green">Patched</span>
 {% elif r.result == 'preview' %}<span class="chip blue">Will be patched</span>
 {% elif r.result == 'failed' %}<span class="chip red">Failed</span>
 {% else %}<span class="chip grey">Skipped</span>{% endif %}
@@ -157,7 +159,7 @@
         <td>
 {% if r.result == 'preview' %}<span class="chip grey">After patching</span><div class="sub">{{ 'if required' if m.reboot_choice == 'yes' else 'not allowed' }}</div>
 {% elif r.rebooted | default(false) %}<span class="chip amber">Rebooted</span>{% if r.reboot_seconds | default('') %}<div class="sub">back in {{ r.reboot_seconds }} s</div>{% endif %}
-{% elif r.reboot_pending | default(false) %}<span class="chip red">Reboot pending</span>
+{% elif r.reboot_pending | default(false) %}<span class="chip amber">Reboot pending</span>
 {% elif r.result == 'failed' %}<span class="note">Not run</span>
 {% else %}<span class="chip grey">Not needed</span>{% endif %}
         </td>
@@ -177,7 +179,8 @@
   <details class="hostd" {{ 'open' if r.result != 'skipped' else '' }}>
     <summary>
       <span class="host">{{ r.hostname }}</span>
-{% if r.result == 'patched' %}<span class="chip green">Patched</span>
+{% if r.result == 'patched' and r.reboot_pending | default(false) %}<span class="chip amber">Patched, reboot pending</span>
+{% elif r.result == 'patched' %}<span class="chip green">Patched</span>
 {% elif r.result == 'preview' %}<span class="chip blue">Will be patched</span>
 {% elif r.result == 'failed' %}<span class="chip red">Failed</span>
 {% else %}<span class="chip grey">Skipped</span>{% endif %}
@@ -188,6 +191,10 @@
       <p class="note">Nothing was changed on this host: it needs no Red Hat advisory for the requested CVEs
         (already fixed, not affected, or no fix from Red Hat yet).</p>
 {% else %}
+{% if r.result == 'patched' and r.reboot_pending | default(false) %}
+      <p class="note"><b>Reboot pending.</b> The update is installed but not active until this host reboots.
+        Its CVEs stay open (in Lightspeed too) until then; schedule the reboot in an approved window.</p>
+{% endif %}
       <div class="st">Advisories {{ 'to apply' if preview else 'applied' }}</div>
 {% if r.advisories | default([]) %}
       <table>

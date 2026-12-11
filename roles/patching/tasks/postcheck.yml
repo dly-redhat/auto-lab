@@ -8,6 +8,11 @@
     - patching_cves | length > 0
     - not ansible_check_mode
 
+- name: Keep the advisories still listed for the requested CVEs
+  ansible.builtin.set_fact:
+    patching_missing: "{{ patching_remaining.stdout_lines | default([])
+                          | select('match', '^RH[SBE]A-') | list }}"
+
 - name: Ask whether a reboot is still pending
   ansible.builtin.command:
     argv: [needs-restarting, -r]
@@ -16,6 +21,26 @@
   failed_when: patching_pending.rc > 1
   check_mode: false
   when: patching_needs_restarting.stat.exists
+
+# With reboot "never", a fix that needs a reboot (a kernel) is installed but not running,
+# so dnf still lists its advisory. check-update tells that apart from a real miss: it
+# finds nothing left to install. No --exclude here, so an excluded fix still counts as
+# missing. check-update exits 100 when updates are available, 0 when there are none.
+- name: Check whether anything is still left to install for the CVEs
+  ansible.builtin.command:
+    argv: "{{ ['dnf', '-q', 'check-update'] + patching_cve_args }}"
+  register: patching_left_to_install
+  changed_when: false
+  failed_when: patching_left_to_install.rc not in [0, 100]
+  when:
+    - patching_missing | default([]) | length > 0
+    - patching_reboot == 'never'
+
+- name: Decide whether the fix only waits for a reboot that was not allowed
+  ansible.builtin.set_fact:
+    patching_awaits_reboot: "{{ patching_missing | default([]) | length > 0
+                                and patching_left_to_install.rc | default(100) == 0
+                                and patching_pending.rc | default(0) == 1 }}"
 
 - name: Record services running after patching
   ansible.builtin.service_facts:
@@ -62,8 +87,10 @@
            'installed_packages': [] if ansible_check_mode else patching_installed_list,
            'checks': patching_report_record.checks + ([] if ansible_check_mode else [
              {'name': 'No advisory still missing for the CVEs',
-              'ok': none if patching_remaining is skipped else patching_missing | length == 0,
-              'detail': patching_missing | join(', ')},
+              'ok': none if patching_remaining is skipped or patching_awaits_reboot
+                    else patching_missing | length == 0,
+              'detail': ('installed, active after a reboot: ' if patching_awaits_reboot else '')
+                        ~ patching_missing | map('split') | map('first') | unique | join(', ')},
              {'name': 'Running services still running',
               'ok': patching_services_stopped | length == 0,
               'detail': patching_services_stopped | join(', ')},
@@ -77,8 +104,6 @@
                         else 'not registered' if not patching_insights.stat.exists
                         else 'nothing changed'}])}) }}
   vars:
-    patching_missing: "{{ patching_remaining.stdout_lines | default([])
-                          | select('match', '^RH[SBE]A-') | list }}"
     # Packages whose name|arch|version|release is new since collect.yml.
     patching_changed_list: >-
       {%- set out = [] -%}
@@ -110,14 +135,14 @@
       - "Reboot pending: {{ 'unknown' if patching_pending is skipped
                             else patching_pending.rc == 1 }}"
       - "Services stopped: {{ patching_services_stopped | join(', ') or 'none' }}"
+      - "{{ 'Fix installed, active after a reboot (the CVEs stay open until then)'
+            if patching_awaits_reboot else 'Fix active: yes' if patching_remaining is not skipped
+            else 'Fix active: not checked' }}"
 
-- name: Require no advisory still missing for the requested CVEs
+- name: Require no advisory still missing, unless it only waits for a reboot
   ansible.builtin.assert:
-    that: patching_missing | length == 0
+    that: patching_missing | default([]) | length == 0 or patching_awaits_reboot
     fail_msg: "Advisories still missing after patching: {{ patching_missing | join(', ') }}"
-  vars:
-    patching_missing: "{{ patching_remaining.stdout_lines | default([])
-                          | select('match', '^RH[SBE]A-') | list }}"
 
 - name: Require every service that was running before to be running again
   ansible.builtin.assert:

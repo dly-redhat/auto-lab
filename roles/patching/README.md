@@ -18,7 +18,7 @@ Order: record -> select (CVE mode) -> precheck -> collect -> apply -> reboot -> 
 | collect | Read-only, before any change: advisories (`dnf updateinfo info`: ID, severity, CVEs), installed packages (`package_facts`), and in check mode the packages the update would change (`dnf check-update`) |
 | apply | CVE mode: `dnf upgrade --cve=…`. Scope mode: `ansible.builtin.dnf` `name: '*'`, `state: latest`, `security` per scope. Both honour `patching_exclude_packages` |
 | reboot | Installs dnf-utils (run mode only). `needs-restarting -r`; reboots only when needed and `patching_reboot: if_required` |
-| postcheck | CVE mode: no advisory still missing. Reports whether a reboot is still pending, runs `insights-client` after a change on registered hosts, prints a summary, and fails if a service that was running has stopped |
+| postcheck | CVE mode: no advisory still missing, unless `patching_reboot: never`, a reboot is pending and `dnf check-update` finds nothing left to install (the fix waits for a reboot: reported as patched with reboot pending, CVEs still open). Reports whether a reboot is still pending, runs `insights-client` after a change on registered hosts, prints a summary, and fails if a service that was running has stopped |
 
 Every pre-check and post-check is also added to `patching_report_record.checks`
 before its assert, and postcheck finishes the record: result (`preview` or `patched`),

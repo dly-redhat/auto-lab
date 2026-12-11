@@ -48,6 +48,14 @@
       failed_cmd: "{{ patch_test_base | combine({'hostname': 'fixture-failed-cmd',
                       'result': 'failed', 'fail_reason': patch_test_repomd,
                       'checks': patch_test_checks}) }}"
+      # Reboot "no": the kernel fix is installed and waits for a reboot.
+      pending: "{{ patch_test_base | combine({'hostname': 'fixture-pending', 'result': 'patched',
+                   'reboot_pending': true, 'advisories': [patch_test_advisory],
+                   'checks': patch_test_checks + [patch_test_awaits_reboot]}) }}"
+    patch_test_awaits_reboot:
+      name: No advisory still missing for the CVEs
+      ok: null
+      detail: 'installed, active after a reboot: RHSA-2026:93412'
     patch_test_repomd: >-
       Read the advisories this run will apply: Error: Failed to download metadata for
       repo 'rhel-9-baseos': Cannot download repomd.xml
@@ -58,7 +66,7 @@
       ansible.builtin.add_host:
         name: "fixture_{{ item }}"
         patching_report_record: "{{ patch_test_records[item] }}"
-      loop: [preview, patched, skipped, failed, failed_cmd]
+      loop: [preview, patched, skipped, failed, failed_cmd, pending]
 
     - name: Create a disposable report folder
       ansible.builtin.tempfile:
@@ -116,7 +124,8 @@
             name: patch_report
           vars:
             patch_report_hosts:
-              [fixture_patched, fixture_skipped, fixture_failed, fixture_failed_cmd]
+              [fixture_patched, fixture_skipped, fixture_failed, fixture_failed_cmd,
+               fixture_pending]
 
         - name: Read the applied report
           ansible.builtin.slurp:
@@ -136,6 +145,13 @@
               - patch_test_failed_row | regex_findall('Not run') | length == 2
               - "'All passed' not in patch_test_failed_row"
               - "'Not needed' not in patch_test_failed_row"
+              # Reboot not allowed: patched in amber, reboot pending, CVEs still open.
+              - "'chip amber\">Patched, reboot pending' in patch_test_html"
+              - "'chip green\">Patched<' in patch_test_html"
+              - "'1 reboot pending' in patch_test_html"
+              - "'installed, active after a reboot: RHSA-2026:93412' in patch_test_html"
+              - "'Its CVEs stay open' in patch_test_html"
+              - patch_test_html | regex_findall('Its CVEs stay open') | length == 1
               - "'All installed packages after patching' in patch_test_html"
               - "'tr class=\"invrow changed\"' in patch_test_html"
               - "'already fixed' in patch_test_html"
