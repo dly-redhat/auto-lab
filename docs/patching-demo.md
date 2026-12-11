@@ -159,9 +159,18 @@ sudo virsh snapshot-revert aap-demo-rhel-exception pre-patch-demo
 sudo virsh snapshot-revert aap-demo-rhel-standard  pre-patch-demo
 ```
 
+The reverted guests' clocks are days behind, so dnf cannot reach the CDN ("Cannot
+download repomd.xml"). From the repository on the Mac, step the clock, refresh the
+subscription certificates and clear the dnf cache:
+
+```bash
+ansible-navigator exec --eei localhost/ee-supported-rhel9:auto-lab-pinned --pp never -m stdout \
+  "ansible patch_eligible -i inventories/lab/hosts.yml -i inventories/local/m5.yml -b \
+   -m ansible.builtin.shell -a 'chronyc -a makestep && subscription-manager refresh && dnf clean all'"
+```
+
 Lightspeed still shows the patched state until the guests upload again. Upload now
-(run from the repository on the Mac; this changes nothing on the guests beyond the
-upload):
+(this changes nothing on the guests beyond the upload):
 
 ```bash
 ansible-navigator exec --eei localhost/ee-supported-rhel9:auto-lab-pinned --pp never -m stdout \
