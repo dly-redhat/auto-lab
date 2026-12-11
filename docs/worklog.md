@@ -279,3 +279,10 @@ copy of this file; the copies merge by concatenation.)
   temporary playbook (deleted) for five cases (only "kernel installed, reboot not
   allowed" is true). Syntax checks passed; `yamllint` clean; `ansible-lint --offline`
   (dev-tools v26.8.0, production profile): 0 findings. Not yet run on a guest.
+- Guest run (user-run, real run, this branch): dev, CVE-2026-4631 and CVE-2026-98432,
+  reboot "no", on rhel_exception with kernel 741.35.1 installed but 687.5.3 running.
+  rhel_exception `changed=0`, `failed=0`, `rescued=0`; localhost `changed=2`; the job
+  passed. Report `local-20261211T224028Z` (read by Claude, read-only grep): amber
+  "Patched, reboot pending" in the table and details, "1 reboot pending", amber "Reboot
+  pending", post-checks "All passed", the open-CVE note, and "installed, active after a
+  reboot: RHSA-2026:93412, RHSA-2026:97873". Pushed by Claude.
