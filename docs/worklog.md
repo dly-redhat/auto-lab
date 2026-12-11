@@ -254,3 +254,35 @@ copy of this file; the copies merge by concatenation.)
   old template. Syntax checks passed; `yamllint` clean; `ansible-lint --offline`
   (dev-tools v26.8.0, production profile): 0 findings.
 - Two commits (docs; report fixes and worklog), pushed by Claude at the user's request.
+
+## 2026-12-11 — "Patched, reboot pending" when a reboot is not allowed (branch `patching/reboot-pending`)
+
+- Cause (read-only on the guests and reports): AAP jobs 391 and 399 (dev,
+  CVE-2026-4631 and CVE-2026-98432, reboot "no") installed kernel 5.14.0-741.35.1.el9_9
+  on rhel_exception but kept running 5.14.0-687.5.3.el9_8. dnf still lists the kernel
+  advisories while the old kernel runs, so the "no advisory still missing" check failed
+  the host, although nothing was left to install.
+- Decision (user): industry pattern 2. With reboot "no", install, report "Patched,
+  reboot pending" in amber, pass the job, keep the CVEs open until the reboot.
+- `roles/patching/tasks/postcheck.yml`: a host waits for a reboot only when the
+  reboot is set to `never`, `needs-restarting -r` reports one is needed, and
+  `dnf -q check-update --cve=…` (no `--exclude`) finds nothing left to install. Then the
+  check is recorded as not run with "installed, active after a reboot: <advisories>",
+  the summary says the CVEs stay open, and the assert passes. Everything else still
+  fails, including reboot "yes" with the advisory still listed after a reboot.
+- `patch_report.html.j2`: patched and reboot pending shows an amber "Patched, reboot
+  pending" chip and a note that the CVEs stay open until the reboot; "Reboot pending" is
+  amber; the Patched count shows "N reboot pending".
+- Docs: survey note in `docs/patching-demo.md`; postcheck row in the role README.
+- Checks (Mac, Navigator): `tests/patch_report.yml` gained `fixture-pending` (amber chip,
+  count, note, detail) and passed; the decision expression was checked in the EE with a
+  temporary playbook (deleted) for five cases (only "kernel installed, reboot not
+  allowed" is true). Syntax checks passed; `yamllint` clean; `ansible-lint --offline`
+  (dev-tools v26.8.0, production profile): 0 findings. Not yet run on a guest.
+- Guest run (user-run, real run, this branch): dev, CVE-2026-4631 and CVE-2026-98432,
+  reboot "no", on rhel_exception with kernel 741.35.1 installed but 687.5.3 running.
+  rhel_exception `changed=0`, `failed=0`, `rescued=0`; localhost `changed=2`; the job
+  passed. Report `local-20261211T224028Z` (read by Claude, read-only grep): amber
+  "Patched, reboot pending" in the table and details, "1 reboot pending", amber "Reboot
+  pending", post-checks "All passed", the open-CVE note, and "installed, active after a
+  reboot: RHSA-2026:93412, RHSA-2026:97873". Pushed by Claude.

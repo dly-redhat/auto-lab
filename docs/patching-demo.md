@@ -22,7 +22,14 @@ deliberately empty, so a run for test fails in play 1 and touches nothing.
 | `patch_environment` | Multiple choice, required, default `dev` | `dev`, `test`, `prod` |
 | `patch_cves` | Text, required | CVE IDs separated by commas or spaces (the dashboard's "Copy for survey" format) |
 | `change_ticket` | Text, required | `CHG` and 7 digits, e.g. `CHG0012345` |
-| `reboot_if_required` | Multiple choice, default `yes` | `yes`, `no` |
+| `reboot_if_required` | Multiple choice, default `yes` | `yes`, `no` (see below) |
+
+`reboot_if_required: no` still installs the fix but never reboots. When the fix needs a
+reboot (a kernel, for example), the host is reported as **Patched, reboot pending** in
+amber and the job passes. The CVEs stay open, in the report and in Lightspeed, until the
+host reboots in a later approved window. This counts only when dnf has nothing left to
+install for the CVEs; anything else still missing fails the host as before. With `yes`,
+a host that has rebooted and still lists the advisory fails.
 
 `patch_scope` (`security` or `all`) only applies when `patch_cves` is empty. The workflow
 survey makes CVEs required, so the workflow always runs in CVE mode.
