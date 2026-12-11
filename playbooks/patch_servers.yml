@@ -77,8 +77,12 @@
       rescue:
         - name: Keep the reason this host failed
           ansible.builtin.set_fact:
+            # The first stderr line of a failed command says why ("non-zero return code"
+            # does not); other failures keep their message.
             patch_fail_reason: "{{ (ansible_failed_task.name ~ ': '
-                                    ~ ansible_failed_result.msg | default('failed'))
+                                    ~ ansible_failed_result.stderr_lines | default([]) | select
+                                      | first | default(ansible_failed_result.msg
+                                                        | default('failed'), true))
                                    | truncate(200) }}"
 
         - name: Start the patch report record if the role failed before creating it

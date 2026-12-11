@@ -158,11 +158,13 @@
 {% if r.result == 'preview' %}<span class="chip grey">After patching</span><div class="sub">{{ 'if required' if m.reboot_choice == 'yes' else 'not allowed' }}</div>
 {% elif r.rebooted | default(false) %}<span class="chip amber">Rebooted</span>{% if r.reboot_seconds | default('') %}<div class="sub">back in {{ r.reboot_seconds }} s</div>{% endif %}
 {% elif r.reboot_pending | default(false) %}<span class="chip red">Reboot pending</span>
+{% elif r.result == 'failed' %}<span class="note">Not run</span>
 {% else %}<span class="chip grey">Not needed</span>{% endif %}
         </td>
         <td>
 {% if r.result in ['skipped', 'preview'] %}<span class="note">Not run</span>
 {% elif failed_checks %}<span class="bad">&#10008; {{ failed_checks | length }} failed</span>
+{% elif r.result == 'failed' %}<span class="note">Not run</span>
 {% else %}<span class="ok">&#10004; All passed</span>{% endif %}
         </td>
       </tr>
@@ -209,7 +211,7 @@
         <tr><td class="mono">{{ p.name }}</td><td>{{ p.arch }}</td><td class="mono">{{ p.before }}</td><td class="arrow">&rarr;</td><td class="mono new">{{ p.after }}</td></tr>
 {% endfor %}
       </table>
-{% else %}<p class="note">Not listed in check mode.</p>{% endif %}
+{% elif r.result != 'failed' %}<p class="note">Not listed in check mode.</p>{% endif %}
 {% else %}
       <div class="st">Packages updated in this run</div>
 {% if r.packages_changed | default([]) %}
