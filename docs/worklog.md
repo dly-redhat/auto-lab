@@ -230,3 +230,27 @@ copy of this file; the copies merge by concatenation.)
   a failure looks like. Relative links checked. Three commits (patching role and
   playbook; patch_report role, template and test; docs and worklog), pushed by Claude at
   the user's request.
+
+## 2026-12-11 — Patching demo follow-ups (branch `patching/report-fixes`)
+
+- Branch (Mac): `git fetch`; `patching/report-fixes` from origin/main (4e30fa3), clean.
+- Reset steps (`docs/patching-demo.md`): after the snapshot revert, a new ad-hoc step on
+  `patch_eligible` (become) runs `chronyc -a makestep && subscription-manager refresh &&
+  dnf clean all`, then the existing `insights-client` upload. Reason (user report): the
+  reverted guests' clocks are days behind and dnf fails with "Cannot download
+  repomd.xml". The step itself has not been run by Claude.
+- Patch report, failed hosts (`patch_report.html.j2`): Reboot shows "Not run" instead
+  of "Not needed" (a reboot that did happen, or a pending one, still shows); Post-checks
+  shows "Not run" instead of "All passed" (a failed check still shows "✘ N failed");
+  "Not listed in check mode" is hidden.
+- `playbooks/patch_servers.yml` rescue: `fail_reason` is "<task>: <first non-empty stderr
+  line>", falling back to the task's message when there is no stderr (asserts, modules).
+  Checked in the EE with a temporary playbook (deleted): a failing command gives its
+  first stderr line; a non-command failure keeps its message.
+- `tests/patch_report.yml`: new fixture host `fixture-failed-cmd` (all checks passed,
+  repomd reason) in both reports; checks that the reason shows, "Not listed in check
+  mode" is absent, and its row has "Not run" twice and neither "All passed" nor "Not
+  needed". Passed in `localhost/ee-supported-rhel9:auto-lab-pinned`; fails against the
+  old template. Syntax checks passed; `yamllint` clean; `ansible-lint --offline`
+  (dev-tools v26.8.0, production profile): 0 findings.
+- Two commits (docs; report fixes and worklog), pushed by Claude at the user's request.

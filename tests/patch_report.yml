@@ -44,12 +44,21 @@
       failed: "{{ patch_test_base | combine({'hostname': 'fixture-failed', 'result': 'failed',
                    'fail_reason': 'Require registration: Pre-check failed, nothing was changed.',
                    'checks': [{'name': 'Registered with Red Hat', 'ok': false, 'detail': ''}]}) }}"
+      # A command failed (dnf could not reach the CDN) after every check had passed.
+      failed_cmd: "{{ patch_test_base | combine({'hostname': 'fixture-failed-cmd',
+                      'result': 'failed', 'fail_reason': patch_test_repomd,
+                      'checks': patch_test_checks}) }}"
+    patch_test_repomd: >-
+      Read the advisories this run will apply: Error: Failed to download metadata for
+      repo 'rhel-9-baseos': Cannot download repomd.xml
+    # One host row of the report: from the host name to the end of its table row.
+    patch_test_row: '(?s)<div class="host">fixture-failed-cmd</div>.*?</tr>'
   tasks:
     - name: Add one fixture host per record
       ansible.builtin.add_host:
         name: "fixture_{{ item }}"
         patching_report_record: "{{ patch_test_records[item] }}"
-      loop: [preview, patched, skipped, failed]
+      loop: [preview, patched, skipped, failed, failed_cmd]
 
     - name: Create a disposable report folder
       ansible.builtin.tempfile:
@@ -78,7 +87,7 @@
                 name: patch_report
               vars:
                 patch_report_mode: preview
-                patch_report_hosts: [fixture_preview, fixture_skipped]
+                patch_report_hosts: [fixture_preview, fixture_skipped, fixture_failed_cmd]
 
         - name: Read the preview report
           ansible.builtin.slurp:
@@ -96,6 +105,8 @@
               - "'already fixed' in patch_test_html"
               - "'fixture-user' in patch_test_html"
               - "'fixture-patched' not in patch_test_html"
+              - "'Cannot download repomd.xml' in patch_test_html"
+              - "'Not listed in check mode' not in patch_test_html"
               - patch_test_html is not search('(^|[^0-9.])[0-9]{1,3}([.][0-9]{1,3}){3}($|[^0-9.])')
           vars:
             patch_test_html: "{{ patch_test_preview.content | b64decode }}"
@@ -104,7 +115,8 @@
           ansible.builtin.include_role:
             name: patch_report
           vars:
-            patch_report_hosts: [fixture_patched, fixture_skipped, fixture_failed]
+            patch_report_hosts:
+              [fixture_patched, fixture_skipped, fixture_failed, fixture_failed_cmd]
 
         - name: Read the applied report
           ansible.builtin.slurp:
@@ -120,12 +132,17 @@
               - "'5.14.0-611.el9.x86_64' in patch_test_html"
               - "'Pre-check failed, nothing was changed.' in patch_test_html"
               - "'1 failed' in patch_test_html"
+              # A failed host whose checks all passed: reboot and post-checks were not run.
+              - patch_test_failed_row | regex_findall('Not run') | length == 2
+              - "'All passed' not in patch_test_failed_row"
+              - "'Not needed' not in patch_test_failed_row"
               - "'All installed packages after patching' in patch_test_html"
               - "'tr class=\"invrow changed\"' in patch_test_html"
               - "'already fixed' in patch_test_html"
               - patch_test_html is not search('(^|[^0-9.])[0-9]{1,3}([.][0-9]{1,3}){3}($|[^0-9.])')
           vars:
             patch_test_html: "{{ patch_test_applied.content | b64decode }}"
+            patch_test_failed_row: "{{ patch_test_html | regex_search(patch_test_row) }}"
       always:
         - name: Remove the disposable report folder
           ansible.builtin.file:
